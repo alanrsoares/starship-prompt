@@ -1,0 +1,27 @@
+# --- Ribbon end / Error badge (shared by slanted & framed) ---
+# End-cap color follows the previous segment (git vs directory).
+# Requires STARSHIP_PROMPT_HOME + exported STARSHIP_CMD_STATUS (shell/prompt.zsh).
+[status]
+disabled = true
+
+[custom.git_ok]
+description = "Close left ribbon after git on success"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon git_ok"
+format = "[](fg:t_git)"
+
+[custom.git_err]
+description = "Error badge after git"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon git_err"
+command = "$STARSHIP_PROMPT_HOME/bin/ribbon status"
+format = "[](fg:t_git bg:t_err)[ ✘ $output ](bg:t_err fg:t_err_fg bold)[](fg:t_err)"
+
+[custom.dir_ok]
+description = "Close left ribbon after directory on success"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon dir_ok"
+format = "[](fg:t_dir)"
+
+[custom.dir_err]
+description = "Error badge after directory"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon dir_err"
+command = "$STARSHIP_PROMPT_HOME/bin/ribbon status"
+format = "[](fg:t_dir bg:t_err)[ ✘ $output ](bg:t_err fg:t_err_fg bold)[](fg:t_err)"

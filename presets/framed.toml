@@ -1,0 +1,165 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+add_newline = true
+palette = "catppuccin_mocha"
+
+# ==============================================================================
+#  📐 Framed Preset (2-Line Framed Layout with Connector Bar)
+#  Assembled by set-prompt with _ribbon.toml + _palettes.toml
+# ==============================================================================
+
+format = """
+[╭─](fg:t_frame)\
+[](t_os)\
+$os\
+[](bg:t_dir fg:t_os)\
+$directory\
+([](fg:t_dir bg:t_git)$git_branch$git_status$git_state)\
+${custom.git_ok}\
+${custom.git_err}\
+${custom.dir_ok}\
+${custom.dir_err}\
+$fill\
+([](t_lang)$rust$bun$nodejs$dotnet$golang$python[](t_lang))\
+([](t_pkg)$package$docker_context$azure[](t_pkg))\
+([](t_time)$jobs$cmd_duration$time[](t_time))\
+$line_break\
+[╰─](fg:t_frame)\
+$character"""
+
+# --- 0. OS Badge ---
+[os]
+disabled = false
+style = "bg:t_os fg:t_os_fg bold"
+format = "[ $symbol ]($style)"
+
+[os.symbols]
+Macos = ""
+Ubuntu = ""
+Arch = ""
+Linux = "󰌽"
+
+# --- 1. Directory ---
+[directory]
+style = "bg:t_dir fg:t_dir_fg bold"
+format = "[ 󰉋 $path ]($style)"
+truncation_length = 4
+truncation_symbol = "…/"
+truncate_to_repo = true
+read_only = " "
+read_only_style = "bg:t_dir fg:t_err"
+
+# --- 2. Git Branch, Status & State ---
+[git_branch]
+symbol = ""
+style = "bg:t_git fg:t_git_fg bold"
+format = "[ $symbol $branch]($style)"
+
+[git_status]
+style = "bg:t_git fg:t_git_fg bold"
+format = "([ $all_status$ahead_behind]($style))[ ]($style)"
+conflicted = "󰞇 "
+ahead = "⇡${count} "
+behind = "⇣${count} "
+diverged = "⇕⇡${ahead_count}⇣${behind_count} "
+untracked = "?${count}"
+stashed = "󰆓 "
+modified = "!${count}"
+staged = "+${count}"
+renamed = "»${count}"
+deleted = "✘${count}"
+
+[git_state]
+style = "bg:t_git fg:t_git_state_fg bold"
+format = "[ 󰈻 $state( $progress_current/$progress_total) ]($style)"
+
+# --- 3. Language & Runtime Badges (Right Side) ---
+[bun]
+symbol = "󰛦"
+style = "bg:t_lang fg:t_lang_fg bold"
+version_format = "v${major}.${minor}"
+format = "[ $symbol $version ]($style)"
+detect_files = ["bun.lockb", "bun.lock", "bunfig.toml", "package.json"]
+detect_extensions = ["ts", "tsx"]
+
+[nodejs]
+symbol = ""
+style = "bg:t_lang fg:t_lang_fg bold"
+version_format = "v${major}.${minor}"
+format = "[ $symbol $version ]($style)"
+detect_files = ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", ".nvmrc", ".node-version"]
+detect_extensions = []
+
+[dotnet]
+symbol = "󰌛"
+style = "bg:t_lang fg:t_lang_fg bold"
+version_format = "v${major}.${minor}"
+format = "[ $symbol ($version )]($style)"
+detect_extensions = ["csproj", "fsproj", "sln", "props"]
+
+[rust]
+symbol = ""
+style = "bg:t_lang fg:t_lang_fg bold"
+version_format = "v${major}.${minor}"
+format = "[ $symbol $version ]($style)"
+
+[golang]
+symbol = "󰟓"
+style = "bg:t_lang fg:t_lang_fg bold"
+version_format = "v${major}.${minor}"
+format = "[ $symbol $version ]($style)"
+
+[python]
+symbol = "󰌠"
+style = "bg:t_lang fg:t_lang_fg bold"
+version_format = "v${major}.${minor}"
+format = "[ $symbol $version ]($style)"
+
+# --- 4. Cloud & Packages (Right Side) ---
+[docker_context]
+symbol = "󰡨"
+style = "bg:t_pkg fg:t_pkg_fg bold"
+format = "[ $symbol $context ]($style)"
+only_with_files = true
+
+[azure]
+symbol = "󰠅"
+style = "bg:t_pkg fg:t_pkg_fg bold"
+format = "[ $symbol $subscription ]($style)"
+disabled = false
+
+[package]
+symbol = "󰏗"
+style = "bg:t_pkg fg:t_pkg_fg bold"
+version_format = "v${major}.${minor}"
+format = "[ $symbol $version ]($style)"
+disabled = false
+
+# --- 5. Connector Bar ($fill) ---
+# (ribbon end-caps appended by set-prompt from _ribbon.toml)
+[fill]
+symbol = "─"
+style = "fg:t_frame"
+
+# --- 6. Right Segments (Jobs, Command Duration & Clock) ---
+[jobs]
+symbol = "✦"
+style = "bg:t_time fg:t_time_fg bold"
+format = "[ $symbol $number ]($style)"
+
+[cmd_duration]
+min_time = 2_000
+style = "bg:t_time fg:t_lang bold"
+format = "[ 󱎫 $duration ]($style)"
+
+[time]
+disabled = false
+time_format = "%R"
+style = "bg:t_time fg:t_time_fg bold"
+format = "[  $time ]($style)"
+
+# --- 7. Prompt Character ---
+[character]
+success_symbol = "[❯](bold t_char_ok) "
+error_symbol = "[❯](bold t_char_err) "
+vimcmd_symbol = "[❮](bold t_char_vi) "
