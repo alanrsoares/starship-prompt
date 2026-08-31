@@ -1,10 +1,6 @@
-"$schema" = 'https://starship.rs/config-schema.json'
-
-add_newline = true
-palette = "catppuccin_mocha"
-
 # ==============================================================================
 #  💊 Pills Preset (Modern Rounded Capsules Layout)
+#  Assembled by set-prompt: _shared.toml + layout + _palettes.toml
 # ==============================================================================
 
 format = """
@@ -32,23 +28,12 @@ $cmd_duration\
 $time"""
 
 [os]
-disabled = false
 style = "bg:t_os fg:t_os_fg bold"
 format = "[](fg:t_os)[ $symbol ]($style)[](fg:t_os) "
-
-[os.symbols]
-Macos = ""
-Ubuntu = ""
-Arch = ""
-Linux = "󰌽"
 
 [directory]
 style = "bg:t_dir fg:t_dir_fg bold"
 format = "[](fg:t_dir)[ 󰉋 $path ]($style)[](fg:t_dir) "
-truncation_length = 4
-truncation_symbol = "…/"
-truncate_to_repo = true
-read_only = " "
 read_only_style = "bg:t_dir fg:t_err"
 
 [git_branch]
@@ -59,16 +44,6 @@ format = "[](fg:t_git)[ $symbol$branch]($style)"
 [git_status]
 style = "bg:t_git fg:t_git_fg bold"
 format = "([ $all_status$ahead_behind]($style))[ ]($style)[](fg:t_git) "
-conflicted = "󰞇 "
-ahead = "⇡${count} "
-behind = "⇣${count} "
-diverged = "⇕⇡${ahead_count}⇣${behind_count} "
-untracked = "?${count}"
-stashed = "󰆓 "
-modified = "!${count}"
-staged = "+${count}"
-renamed = "»${count}"
-deleted = "✘${count}"
 
 [git_state]
 style = "bg:t_git_state fg:t_git_state_fg bold"
@@ -77,65 +52,53 @@ format = "[](fg:t_git_state)[ 󰈻 $state( $progress_current/$progress_total)
 [bun]
 symbol = "󰛦 "
 style = "bg:t_bun fg:t_lang_fg bold"
-version_format = "v${major}.${minor}"
 format = "[](fg:t_bun)[ $symbol$version ]($style)[](fg:t_bun) "
-detect_files = ["bun.lockb", "bun.lock", "bunfig.toml", "package.json"]
-detect_extensions = ["ts", "tsx"]
 
 [nodejs]
 symbol = " "
 style = "bg:t_node fg:t_lang_fg bold"
-version_format = "v${major}.${minor}"
 format = "[](fg:t_node)[ $symbol$version ]($style)[](fg:t_node) "
-detect_files = ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", ".nvmrc", ".node-version"]
-detect_extensions = []
 
 [dotnet]
 symbol = "󰌛 "
 style = "bg:t_dotnet fg:t_lang_fg bold"
-version_format = "v${major}.${minor}"
 format = "[](fg:t_dotnet)[ $symbol($version )]($style)[](fg:t_dotnet) "
-detect_extensions = ["csproj", "fsproj", "sln", "props"]
 
 [rust]
 symbol = " "
 style = "bg:t_rust fg:t_lang_fg bold"
-version_format = "v${major}.${minor}"
 format = "[](fg:t_rust)[ $symbol$version ]($style)[](fg:t_rust) "
 
 [golang]
 symbol = "󰟓 "
 style = "bg:t_go fg:t_lang_fg bold"
-version_format = "v${major}.${minor}"
 format = "[](fg:t_go)[ $symbol$version ]($style)[](fg:t_go) "
 
 [python]
 symbol = "󰌠 "
 style = "bg:t_py fg:t_lang_fg bold"
-version_format = "v${major}.${minor}"
 format = "[](fg:t_py)[ $symbol$version ]($style)[](fg:t_py) "
+python_binary = [["mise", "exec", "--", "python"]]
 
 [docker_context]
 symbol = "󰡨 "
 style = "bg:t_docker fg:t_pkg_fg bold"
 format = "[](fg:t_docker)[ $symbol$context ]($style)[](fg:t_docker) "
-only_with_files = true
 
 [azure]
 symbol = "󰠅 "
 style = "bg:t_azure fg:t_pkg_fg bold"
 format = "[](fg:t_azure)[ $symbol$subscription ]($style)[](fg:t_azure) "
-disabled = false
 
 [package]
 symbol = "󰏗 "
 style = "bg:t_pkg fg:t_pkg_fg bold"
-version_format = "v${major}.${minor}"
 format = "[](fg:t_pkg)[ $symbol$version ]($style)[](fg:t_pkg) "
-disabled = false
 
 [status]
 disabled = false
+pipestatus = true
+recognize_signal_code = true
 symbol = "✘ "
 style = "bg:t_err fg:t_err_fg bold"
 format = "[](fg:t_err)[ $symbol$status ]($style)[](fg:t_err) "
@@ -146,13 +109,10 @@ style = "bg:t_time fg:t_time_fg bold"
 format = "[](fg:t_time)[ $symbol$number ]($style)[](fg:t_time) "
 
 [cmd_duration]
-min_time = 2_000
 style = "bg:t_time fg:t_lang bold"
 format = "[](fg:t_time)[ 󱎫 $duration ]($style)[](fg:t_time) "
 
 [time]
-disabled = false
-time_format = "%R"
 style = "bg:t_time fg:t_time_fg bold"
 format = "[](fg:t_time)[  $time ]($style)[](fg:t_time)"
 

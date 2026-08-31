@@ -1,103 +1,345 @@
-# starship-prompt — layout/theme switcher + ribbon helpers
-# https://github.com (local): ~/dev/starship-prompt
-#
+# starship-prompt — layout/theme switcher, assemble helper, configure wizard
 # Sourced from ~/.zshrc after `starship init zsh`.
 
-# Resolve repo root from this file's location when sourced.
 typeset -g STARSHIP_PROMPT_HOME="${${(%):-%x}:A:h:h}"
-if [[ ! -d "$STARSHIP_PROMPT_HOME/presets" ]]; then
-  STARSHIP_PROMPT_HOME="${HOME}/dev/starship-prompt"
-fi
+[[ -d "$STARSHIP_PROMPT_HOME/presets" ]] || STARSHIP_PROMPT_HOME="${HOME}/dev/starship-prompt"
 export STARSHIP_PROMPT_HOME
 
-# Starship sets STARSHIP_CMD_STATUS in precmd but does not export it; ribbon
-# custom modules need it in the environment when their `when`/`command` run.
+# Starship sets STARSHIP_CMD_STATUS in precmd but does not export it.
+# STARSHIP_PIPE_STATUS is a zsh array — export a scalar copy for bin/ribbon.
 prompt_starship_export_status() {
-  export STARSHIP_CMD_STATUS STARSHIP_PIPE_STATUS
+  export STARSHIP_CMD_STATUS
+  export STARSHIP_PROMPT_PIPE_STATUS="${STARSHIP_PIPE_STATUS[*]}"
 }
-# Avoid duplicate hooks if this file is re-sourced
 precmd_functions=(${precmd_functions:#prompt_starship_export_status})
 precmd_functions+=(prompt_starship_export_status)
 
-# Assemble ~/.config/starship.toml from layout + optional ribbon + shared palettes.
-set-prompt() {
-  local preset_dir="$STARSHIP_PROMPT_HOME/presets"
-  local config_file="${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
-  local layout="$1"
-  local theme="$2"
+# --- Paths & messaging --------------------------------------------------------
 
-  local current_theme="catppuccin_mocha"
-  if [[ -f "$config_file" ]]; then
-    local detected
-    detected=$(sed -n 's/^palette = "\(.*\)"/\1/p' "$config_file" | head -n1)
-    [[ -n "$detected" ]] && current_theme="$detected"
+_prompt_config_path() {
+  printf '%s' "${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
+}
+
+_prompt_presets() {
+  printf '%s' "$STARSHIP_PROMPT_HOME/presets"
+}
+
+_prompt_ok() {
+  # usage: _prompt_ok "prefix" layout theme [extra...]
+  local prefix="$1" layout="$2" theme="$3"
+  shift 3
+  printf '%s \033[1;36m%s\033[0m | \033[1;35m%s\033[0m' "$prefix" "$layout" "$theme"
+  (( $# )) && printf ' %s' "$*"
+  printf '\n'
+}
+
+_prompt_err() {
+  echo "$*" >&2
+}
+
+# --- Catalogs -----------------------------------------------------------------
+
+_prompt_layout_catalog() {
+  printf '%s\n' \
+    'slanted	Seamless Powerline Ribbon' \
+    'framed	2-Line Framed with Connector Bar' \
+    'pills	Modern Rounded Capsules' \
+    'arrows	Classic Powerline Arrows' \
+    'lean	Sub-millisecond Minimalist Text'
+}
+
+_prompt_theme_catalog() {
+  printf '%s\n' \
+    'catppuccin_mocha	Authentic Mocha Dark — matches Ghostty' \
+    'catppuccin_latte	Catppuccin Light' \
+    'catppuccin_frappe	Catppuccin Medium Dark' \
+    'catppuccin_macchiato	Catppuccin Macchiato Dark' \
+    'tokyonight	Tokyo Night Dark' \
+    'dracula	Dracula Classic Dark' \
+    'nord	Nord Arctic Blue' \
+    'gruvbox	Gruvbox Warm Retro Dark' \
+    'p10k_rainbow	Powerline10k Vivid Rainbow'
+}
+
+_prompt_option_catalog() {
+  # name	description  (all default on)
+  printf '%s\n' \
+    'os	OS badge' \
+    'time	Clock' \
+    'azure	Azure subscription' \
+    'package	Package version'
+}
+
+_prompt_catalog_ids() {
+  # first column of a TSV catalog on stdin
+  awk -F'\t' 'NF { print $1 }'
+}
+
+_prompt_usage_layouts() {
+  _prompt_layout_catalog | _prompt_catalog_ids | paste -sd'|' -
+}
+
+_prompt_usage_themes() {
+  _prompt_theme_catalog | _prompt_catalog_ids | paste -sd'|' -
+}
+
+# --- fzf ----------------------------------------------------------------------
+
+_prompt_require_fzf() {
+  command -v fzf >/dev/null 2>&1 || {
+    _prompt_err "fzf is required for interactive selection"
+    return 1
+  }
+}
+
+# stdin: TSV catalog → stdout: selected id(s) (col 1). Esc → empty + exit 1.
+# args: prompt [extra fzf args...]
+# With --multi, prints one id per line.
+_prompt_fzf_pick() {
+  local prompt="$1"
+  shift
+  local out pick_rc
+  _prompt_require_fzf || return 1
+  out=$(fzf --prompt="$prompt" --delimiter=$'\t' --height=40% --reverse "$@" \
+    | awk -F'\t' 'NF { print $1 }')
+  pick_rc=$?
+  # fzf exits 1 on Esc; pipeline may report awk's rc — treat empty+cancel carefully
+  if [[ -z "$out" && $pick_rc -ne 0 ]]; then
+    return 1
   fi
+  # Esc often yields empty with rc 1 from fzf; --multi Enter with nothing
+  # selected yields empty with rc 0.
+  printf '%s\n' "$out"
+  return 0
+}
+
+_prompt_pick_or_cancel() {
+  # args: catalog_fn prompt [extra fzf args...]
+  # sets REPLY; returns 1 on cancel
+  local catalog_fn="$1" prompt="$2"
+  shift 2
+  local out
+  out=$("$catalog_fn" | _prompt_fzf_pick "$prompt" "$@") || {
+    echo "Cancelled."
+    return 1
+  }
+  [[ -n "$out" ]] || {
+    echo "Cancelled."
+    return 1
+  }
+  REPLY="$out"
+}
+
+# --- Assemble -----------------------------------------------------------------
+
+# Append TOML fragments with blank-line separators.
+_prompt_concat() {
+  local f first=1
+  for f in "$@"; do
+    [[ -f "$f" ]] || continue
+    (( first )) || printf '\n'
+    cat "$f"
+    first=0
+  done
+}
+
+# prompt_assemble LAYOUT THEME OUTFILE [disabled_modules...]
+prompt_assemble() {
+  local layout="$1" theme="$2" outfile="$3"
+  shift 3
+  local -a disabled=("$@")
+  local preset_dir layout_file
+  preset_dir="$(_prompt_presets)"
+  layout_file="$preset_dir/${layout}.toml"
+
+  if [[ -z "$layout" || ! -f "$layout_file" ]]; then
+    _prompt_err "Unknown layout: ${layout:-<empty>}"
+    _prompt_err "Layouts: $(_prompt_usage_layouts)"
+    return 1
+  fi
+  if [[ -z "$theme" ]]; then
+    _prompt_err "Theme is required"
+    return 1
+  fi
+
+  local -a parts=("$preset_dir/_shared.toml" "$layout_file")
+  case "$layout" in
+    slanted|framed) parts+=("$preset_dir/_modules.toml" "$preset_dir/_ribbon.toml") ;;
+  esac
+  parts+=("$preset_dir/_palettes.toml")
+
+  # Root keys (format/right_format) MUST precede any [table] — TOML assigns
+  # bare keys to the most recent table.
+  _prompt_concat "${parts[@]}" > "$outfile"
+  _prompt_set_palette "$outfile" "$theme"
+
+  local mod
+  for mod in "${disabled[@]}"; do
+    [[ -n "$mod" ]] && _prompt_set_module_disabled "$outfile" "$mod"
+  done
+}
+
+_prompt_set_palette() {
+  sed -i '' "s/^palette = .*/palette = \"$2\"/" "$1"
+}
+
+# Ensure [module] has disabled = true (mutate in-place; no duplicate tables).
+_prompt_set_module_disabled() {
+  local file="$1" module="$2" tmp
+  tmp=$(mktemp)
+  awk -v mod="$module" '
+    BEGIN { in_sec = 0 }
+    $0 ~ "^\\[" mod "\\]$" {
+      print; print "disabled = true"; in_sec = 1; next
+    }
+    /^\[/ { in_sec = 0; print; next }
+    in_sec && /^disabled[[:space:]]*=/ { next }
+    { print }
+  ' "$file" > "$tmp" && mv "$tmp" "$file"
+}
+
+_prompt_current_theme() {
+  local config="$(_prompt_config_path)" theme="catppuccin_mocha" detected
+  if [[ -f "$config" ]]; then
+    detected=$(sed -n 's/^palette = "\(.*\)"/\1/p' "$config" | head -n1)
+    [[ -n "$detected" ]] && theme="$detected"
+  fi
+  printf '%s' "$theme"
+}
+
+_prompt_theme_exists() {
+  # $1 = theme, $2 = config file
+  [[ -n "$(sed -n "/^\[palettes\.${1}\]/p" "$2")" ]]
+}
+
+# Modules in the option catalog that were NOT selected → disabled list on stdout.
+_prompt_disabled_from_keep() {
+  local -a keep=("$@")
+  local name desc selected k
+  while IFS=$'\t' read -r name desc; do
+    [[ -z "$name" ]] && continue
+    selected=0
+    for k in "${keep[@]}"; do
+      [[ "$k" == "$name" ]] && { selected=1; break; }
+    done
+    (( selected )) || printf '%s\n' "$name"
+  done < <(_prompt_option_catalog)
+}
+
+_prompt_preview() {
+  local layout="$1" theme="$2"
+  shift 2
+  local -a disabled=("$@")
+  local tmp
+  tmp=$(mktemp -t starship-preview)
+  if ! prompt_assemble "$layout" "$theme" "$tmp" "${disabled[@]}"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  echo ""
+  echo "── Preview ($layout · $theme${disabled:+ · off: ${disabled[*]}}) ──"
+  TERM=xterm-256color STARSHIP_CONFIG="$tmp" starship prompt
+  echo ""
+  echo "──────────────────────────────"
+  rm -f "$tmp"
+}
+
+# --- Public commands ----------------------------------------------------------
+
+set-prompt() {
+  local layout="$1" theme="$2" config="$(_prompt_config_path)"
 
   if [[ -z "$layout" ]]; then
-    if command -v fzf >/dev/null 2>&1; then
-      layout=$(printf "slanted\t(Seamless Powerline Ribbon)\nframed\t(2-Line Framed with Connector Bar)\npills\t(Modern Rounded Capsules)\narrows\t(Classic Powerline Arrows)\nlean\t(Sub-millisecond Minimalist Text)" | \
-        fzf --prompt="Select Prompt Layout ❯ " --delimiter='\t' --with-nth=1,2 | awk '{print $1}')
-      [[ -z "$layout" ]] && return 0
-    else
-      layout="slanted"
-    fi
+    _prompt_pick_or_cancel _prompt_layout_catalog "Select Prompt Layout ❯ " --with-nth=1,2 || return 0
+    layout="$REPLY"
   fi
 
-  # Legacy alias
   if [[ "$layout" == "catppuccin" ]]; then
     layout="slanted"
     theme="catppuccin_mocha"
   fi
 
-  local layout_file="$preset_dir/${layout}.toml"
-  if [[ ! -f "$layout_file" ]]; then
-    echo "Usage: set-prompt [layout] [theme]"
-    echo "Layouts: slanted | framed | pills | arrows | lean"
-    echo "Themes:  catppuccin_mocha | catppuccin_latte | catppuccin_frappe | catppuccin_macchiato | tokyonight | dracula | nord | gruvbox | p10k_rainbow"
+  theme="${theme:-$(_prompt_current_theme)}"
+
+  if ! prompt_assemble "$layout" "$theme" "$config"; then
+    _prompt_err "Usage: set-prompt [layout] [theme]"
+    _prompt_err "Layouts: $(_prompt_usage_layouts)"
+    _prompt_err "Themes:  $(_prompt_usage_themes)"
     return 1
   fi
-
-  local target_theme="${theme:-$current_theme}"
-
-  {
-    cat "$layout_file"
-    printf '\n'
-    case "$layout" in
-      slanted|framed) cat "$preset_dir/_ribbon.toml"; printf '\n' ;;
-    esac
-    cat "$preset_dir/_palettes.toml"
-  } > "$config_file"
-
-  sed -i '' "s/^palette = .*/palette = \"${target_theme}\"/" "$config_file"
-  echo "✨ Starship layout: \033[1;36m${layout}\033[0m | theme: \033[1;35m${target_theme}\033[0m"
+  _prompt_ok "✨ Starship layout:" "$layout" "$theme"
 }
 
 set-theme() {
-  local config_file="${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
-  local theme="$1"
+  local config="$(_prompt_config_path)" theme="$1"
 
-  if [[ ! -f "$config_file" ]]; then
-    echo "Error: Starship config not found at $config_file"
+  if [[ ! -f "$config" ]]; then
+    _prompt_err "Error: Starship config not found at $config"
+    _prompt_err "Run configure-prompt or set-prompt first."
     return 1
   fi
 
   if [[ -z "$theme" ]]; then
-    if command -v fzf >/dev/null 2>&1; then
-      theme=$(printf "catppuccin_mocha\t(Authentic Mocha Dark - Matches Ghostty)\ncatppuccin_latte\t(Catppuccin Light Theme)\ncatppuccin_frappe\t(Catppuccin Medium Dark)\ncatppuccin_macchiato\t(Catppuccin Macchiato Dark)\ntokyonight\t(Tokyo Night Dark)\ndracula\t(Dracula Classic Dark)\nnord\t(Nord Arctic Blue)\ngruvbox\t(Gruvbox Warm Retro Dark)\np10k_rainbow\t(Powerline10k Vivid Rainbow)" | \
-        fzf --prompt="Select Color Theme ❯ " --delimiter='\t' --with-nth=1,2 | awk '{print $1}')
-      [[ -z "$theme" ]] && return 0
-    else
-      theme="catppuccin_mocha"
-    fi
+    _prompt_pick_or_cancel _prompt_theme_catalog "Select Color Theme ❯ " --with-nth=1,2 || return 0
+    theme="$REPLY"
   fi
 
-  if [[ -n "$(sed -n "/^\[palettes\.${theme}\]/p" "$config_file")" ]]; then
-    sed -i '' "s/^palette = .*/palette = \"${theme}\"/" "$config_file"
-    echo "🎨 Starship color theme switched to: \033[1;35m${theme}\033[0m"
-  else
-    echo "Error: Theme '$theme' not found in available palettes."
-    echo "Available themes:"
-    sed -n 's/^\[palettes\.\(.*\)\]/  - \1/p' "$config_file"
+  if ! _prompt_theme_exists "$theme" "$config"; then
+    _prompt_err "Error: Theme '$theme' not found in available palettes."
+    _prompt_err "Available themes:"
+    sed -n 's/^\[palettes\.\(.*\)\]/  - \1/p' "$config" >&2
+    return 1
   fi
+
+  _prompt_set_palette "$config" "$theme"
+  printf '🎨 Starship color theme switched to: \033[1;35m%s\033[0m\n' "$theme"
 }
 alias set-palette="set-theme"
+
+# Multi-step wizard: layout → theme → modules → preview → apply
+configure-prompt() {
+  local config="$(_prompt_config_path)" layout theme confirm
+  local -a keep disabled
+
+  _prompt_require_fzf || return 1
+  echo "🪄 Starship prompt wizard"
+  echo ""
+
+  _prompt_pick_or_cancel _prompt_layout_catalog "1/3 Layout ❯ " --with-nth=1,2 || return 0
+  layout="$REPLY"
+
+  _prompt_pick_or_cancel _prompt_theme_catalog "2/3 Theme ❯ " --with-nth=1,2 || return 0
+  theme="$REPLY"
+
+  keep=()
+  local selected_lines fzf_status
+  selected_lines=$(_prompt_option_catalog | fzf \
+    --prompt="3/3 Modules (Tab to toggle, Enter to confirm) ❯ " \
+    --delimiter=$'\t' --with-nth=1,2 \
+    --multi --height=40% --reverse \
+    --bind 'start:select-all') && fzf_status=0 || fzf_status=$?
+  if (( fzf_status != 0 )); then
+    echo "Cancelled."
+    return 0
+  fi
+  keep=(${(@f)$(printf '%s\n' "$selected_lines" | awk -F'\t' 'NF { print $1 }')})
+
+  disabled=(${(@f)$(_prompt_disabled_from_keep "${keep[@]}")})
+
+  _prompt_preview "$layout" "$theme" "${disabled[@]}" || return 1
+  if (( ${#disabled[@]} )); then
+    echo "Disabled: ${disabled[*]}"
+  else
+    echo "Modules: all optional modules enabled"
+  fi
+  echo ""
+
+  confirm=$(printf 'yes\tApply to %s\nno\tCancel\n' "$config" \
+    | _prompt_fzf_pick "Apply this config? ❯ " --with-nth=1,2 --height=20%) || true
+  [[ "$confirm" == "yes" ]] || { echo "Cancelled."; return 0; }
+
+  prompt_assemble "$layout" "$theme" "$config" "${disabled[@]}"
+  _prompt_ok "✨ Applied:" "$layout" "$theme"
+  (( ${#disabled[@]} )) && echo "   Off: ${disabled[*]}"
+  echo "   Open a new prompt line (or press Enter) to see it."
+}

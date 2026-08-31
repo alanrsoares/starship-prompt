@@ -25,3 +25,51 @@ description = "Error badge after directory"
 when = "$STARSHIP_PROMPT_HOME/bin/ribbon dir_err"
 command = "$STARSHIP_PROMPT_HOME/bin/ribbon status"
 format = "[](fg:t_dir bg:t_err)[ ✘ $output ](bg:t_err fg:t_err_fg bold)[](fg:t_err)"
+
+# --- Right Ribbon transitions & end-caps (shared by slanted & framed) ---
+
+[custom.r_lang_start]
+description = "Start right ribbon before lang"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon r_lang_start"
+format = "[](t_lang)"
+
+[custom.r_lang_to_pkg]
+description = "Transition right ribbon from lang to pkg"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon r_lang_to_pkg"
+format = "[](fg:t_lang bg:t_pkg)"
+
+[custom.r_lang_to_time]
+description = "Transition right ribbon from lang to time"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon r_lang_to_time"
+format = "[](fg:t_lang bg:t_time)"
+
+[custom.r_lang_end]
+description = "Close right ribbon after lang"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon r_lang_end"
+format = "[](fg:t_lang)"
+
+[custom.r_pkg_start]
+description = "Start right ribbon before pkg"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon r_pkg_start"
+format = "[](t_pkg)"
+
+[custom.r_pkg_to_time]
+description = "Transition right ribbon from pkg to time"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon r_pkg_to_time"
+format = "[](fg:t_pkg bg:t_time)"
+
+[custom.r_pkg_end]
+description = "Close right ribbon after pkg"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon r_pkg_end"
+format = "[](fg:t_pkg)"
+
+[custom.r_time_start]
+description = "Start right ribbon before time"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon r_time_start"
+format = "[](t_time)"
+
+[custom.r_time_end]
+description = "Close right ribbon after time"
+when = "$STARSHIP_PROMPT_HOME/bin/ribbon r_time_end"
+format = "[](t_time)"
+

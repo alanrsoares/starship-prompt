@@ -1,34 +1,105 @@
 #!/bin/sh
-# Shared when/command helper for slanted & framed left-ribbon end-caps.
+# Ribbon end-cap helper for slanted & framed layouts.
 # Usage:
-#   ribbon git_ok|git_err|dir_ok|dir_err   → exit 0 if that segment should show
-#   ribbon status                         → print STARSHIP_CMD_STATUS
+#   ribbon git_ok|git_err|dir_ok|dir_err  → exit 0 if that segment should show
+#   ribbon status                        → print effective exit code
 #
-# Requires STARSHIP_CMD_STATUS exported from the shell (see ~/.zshrc).
+# Requires STARSHIP_CMD_STATUS and STARSHIP_PROMPT_PIPE_STATUS (scalar copy of
+# the zsh array STARSHIP_PIPE_STATUS) exported from the shell.
 
 set -eu
 
-status="${STARSHIP_CMD_STATUS:-0}"
+cmd_status="${STARSHIP_CMD_STATUS:-0}"
+# Prefer the scalar export; fall back to PIPE_STATUS if already a string.
+pipe_status="${STARSHIP_PROMPT_PIPE_STATUS:-${STARSHIP_PIPE_STATUS:-$cmd_status}}"
+effective_status="$cmd_status"
+failed=0
+
+# Any non-zero pipeline segment counts as failure (cmd status alone can be 0).
+for code in $pipe_status; do
+  if [ "$code" -ne 0 ]; then
+    failed=1
+    [ "$effective_status" -eq 0 ] && effective_status="$code"
+  fi
+done
+[ "$cmd_status" -ne 0 ] && failed=1
 
 case "${1:-}" in
   status)
-    printf '%s' "$status"
+    printf '%s' "$effective_status"
     exit 0
     ;;
 esac
 
 in_git=0
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  in_git=1
-fi
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 && in_git=1
+
+has_glob() {
+  for f in "$@"; do
+    [ -e "$f" ] && return 0
+  done
+  return 1
+}
+
+config="${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
+
+is_module_disabled() {
+  [ -f "$config" ] || return 1
+  awk -v m="[$1]" '$0==m{getline; if ($0 ~ /disabled[[:space:]]*=[[:space:]]*true/) exit 0; exit 1}' "$config" 2>/dev/null
+}
 
 case "${1:-}" in
-  git_ok)  [ "$in_git" -eq 1 ] && [ "$status" -eq 0 ] ;;
-  git_err) [ "$in_git" -eq 1 ] && [ "$status" -ne 0 ] ;;
-  dir_ok)  [ "$in_git" -eq 0 ] && [ "$status" -eq 0 ] ;;
-  dir_err) [ "$in_git" -eq 0 ] && [ "$status" -ne 0 ] ;;
+  git_ok)  [ "$in_git" -eq 1 ] && [ "$failed" -eq 0 ] ;;
+  git_err) [ "$in_git" -eq 1 ] && [ "$failed" -ne 0 ] ;;
+  dir_ok)  [ "$in_git" -eq 0 ] && [ "$failed" -eq 0 ] ;;
+  dir_err) [ "$in_git" -eq 0 ] && [ "$failed" -ne 0 ] ;;
+
+  r_*)
+    has_time=1
+    if is_module_disabled "time"; then
+      has_time=0
+    fi
+
+    has_pkg=0
+    if ! is_module_disabled "package" && { [ -f package.json ] || [ -f Cargo.toml ] || [ -f pyproject.toml ] || [ -f pom.xml ] || [ -f build.gradle ] || [ -f composer.json ]; }; then
+      has_pkg=1
+    elif ! is_module_disabled "docker_context" && { [ -f Dockerfile ] || [ -f docker-compose.yml ] || [ -f docker-compose.yaml ] || [ -f Containerfile ]; }; then
+      has_pkg=1
+    elif ! is_module_disabled "azure" && { [ -n "${AZURE_CONFIG_DIR:-}" ] || [ -n "${ARM_SUBSCRIPTION_ID:-}" ]; }; then
+      has_pkg=1
+    fi
+
+    has_lang=0
+    if [ -f Cargo.toml ] || [ -f Cargo.lock ] || \
+       [ -f package.json ] || [ -f package-lock.json ] || [ -f yarn.lock ] || [ -f pnpm-lock.yaml ] || [ -f bun.lockb ] || [ -f bun.lock ] || [ -f bunfig.toml ] || [ -f .nvmrc ] || [ -f .node-version ] || \
+       [ -f go.mod ] || [ -f go.sum ] || [ -f go.work ] || \
+       [ -f pyproject.toml ] || [ -f requirements.txt ] || [ -f Pipfile ] || [ -f setup.py ] || [ -f setup.cfg ] || [ -f .python-version ]; then
+      has_lang=1
+    elif has_glob *.rs *.ts *.tsx *.js *.mjs *.cjs *.jsx *.go *.py *.csproj *.fsproj *.sln *.props *.cs *.fs; then
+      has_lang=1
+    fi
+
+    case "$1" in
+      r_lang_start)   [ "$has_lang" -eq 1 ] ;;
+      r_lang_to_pkg)  [ "$has_lang" -eq 1 ] && [ "$has_pkg" -eq 1 ] ;;
+      r_lang_to_time) [ "$has_lang" -eq 1 ] && [ "$has_pkg" -eq 0 ] && [ "$has_time" -eq 1 ] ;;
+      r_lang_end)     [ "$has_lang" -eq 1 ] && [ "$has_pkg" -eq 0 ] && [ "$has_time" -eq 0 ] ;;
+
+      r_pkg_start)    [ "$has_lang" -eq 0 ] && [ "$has_pkg" -eq 1 ] ;;
+      r_pkg_to_time)  [ "$has_pkg" -eq 1 ] && [ "$has_time" -eq 1 ] ;;
+      r_pkg_end)      [ "$has_pkg" -eq 1 ] && [ "$has_time" -eq 0 ] ;;
+
+      r_time_start)   [ "$has_lang" -eq 0 ] && [ "$has_pkg" -eq 0 ] && [ "$has_time" -eq 1 ] ;;
+      r_time_end)     [ "$has_time" -eq 1 ] ;;
+      *)
+        echo "usage: ribbon [git_ok|git_err|dir_ok|dir_err|status|r_*]" >&2
+        exit 2
+        ;;
+    esac
+    ;;
+
   *)
-    echo "usage: ribbon git_ok|git_err|dir_ok|dir_err|status" >&2
+    echo "usage: ribbon git_ok|git_err|dir_ok|dir_err|status|r_*" >&2
     exit 2
     ;;
 esac

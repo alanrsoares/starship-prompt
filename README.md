@@ -6,17 +6,19 @@ Git-tracked Starship layouts, palettes, and shell helpers for this machine.
 
 ```
 starship-prompt/
-├── bin/ribbon          # left-ribbon end-cap helper (git vs dir, ok vs err)
-├── presets/            # layout TOMLs + shared _palettes.toml / _ribbon.toml
-├── shell/prompt.zsh    # set-prompt, set-theme, STARSHIP_CMD_STATUS export
+├── bin/ribbon          # ribbon segment & end-cap helper (left & right transitions)
+├── presets/            # layout TOMLs + _shared.toml / _modules.toml / _ribbon.toml / _palettes.toml
+├── shell/prompt.zsh    # set-prompt, set-theme, configure-prompt, assemble helpers
 └── README.md
 ```
 
-`set-prompt` assembles `~/.config/starship.toml` (Starship’s default path):
+`set-prompt` / `configure-prompt` assemble `~/.config/starship.toml` (Starship’s default path):
 
 ```
-layout.toml  +  (_ribbon.toml for slanted|framed)  +  _palettes.toml
+_shared.toml + layout.toml + (_modules.toml + _ribbon.toml for slanted|framed) + _palettes.toml
 ```
+
+Optional wizard toggles (`os`, `time`, `azure`, `package`) flip `disabled = true` in-place after assemble.
 
 ## Setup
 
@@ -28,16 +30,18 @@ eval "$(starship init zsh)"
 source "$HOME/dev/starship-prompt/shell/prompt.zsh"
 ```
 
-`~/.config/starship_presets` may be a symlink to `presets/` for older paths.
+Requires [fzf](https://github.com/junegunn/fzf) for interactive pickers and `configure-prompt`.
 
 ## Usage
 
 ```zsh
-set-prompt                 # fzf layout picker (keeps current theme)
+configure-prompt                    # multi-step wizard (layout → theme → modules → preview → apply)
+
+set-prompt                          # fzf layout picker (keeps current theme)
 set-prompt slanted
 set-prompt framed catppuccin_mocha
 set-theme catppuccin_macchiato
-set-palette tokyonight     # alias of set-theme
+set-palette tokyonight              # alias of set-theme
 ```
 
 Layouts: `slanted` | `framed` | `pills` | `arrows` | `lean`  

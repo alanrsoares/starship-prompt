@@ -1,0 +1,8 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+add_newline = true
+palette = "catppuccin_mocha"
+
+# Shared top-level settings (prepended first — no module tables)
+
+continuation_prompt = '[▶](t_frame) '

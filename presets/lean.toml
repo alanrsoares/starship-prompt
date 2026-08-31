@@ -1,10 +1,6 @@
-"$schema" = 'https://starship.rs/config-schema.json'
-
-add_newline = true
-palette = "catppuccin_mocha"
-
 # ==============================================================================
 #  🍃 Lean Preset (Sub-millisecond Minimalist Layout)
+#  Assembled by set-prompt: _shared.toml + layout + _palettes.toml
 # ==============================================================================
 
 format = """
@@ -36,10 +32,6 @@ vimcmd_symbol = "[❮](bold t_char_vi) "
 [directory]
 style = "bold t_dir"
 format = "[$path]($style) "
-truncation_length = 4
-truncation_symbol = "…/"
-truncate_to_repo = true
-read_only = " "
 read_only_style = "bold t_err"
 
 [git_branch]
@@ -50,9 +42,6 @@ format = "on [$symbol$branch]($style) "
 [git_status]
 style = "bold t_err"
 format = '([$all_status$ahead_behind]($style) )'
-conflicted = '󰞇 '
-ahead = '⇡${count} '
-behind = '⇣${count} '
 untracked = '?${count} '
 modified = '!${count} '
 staged = '+${count} '
@@ -66,70 +55,57 @@ format = '([󰈻 $state( $progress_current/$progress_total)]($style) )'
 [bun]
 symbol = "󰛦 "
 style = "bold t_bun"
-version_format = "v${major}.${minor}"
 format = "via [$symbol$version]($style) "
-detect_files = ["bun.lockb", "bun.lock", "bunfig.toml", "package.json"]
-detect_extensions = ["ts", "tsx"]
 
 [nodejs]
 symbol = " "
 style = "bold t_node"
-version_format = "v${major}.${minor}"
 format = "via [$symbol$version]($style) "
-detect_files = ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", ".nvmrc", ".node-version"]
-detect_extensions = []
 
 [dotnet]
 symbol = "󰌛 "
 style = "bold t_dotnet"
-version_format = "v${major}.${minor}"
 format = "via [$symbol($version )]($style)"
-detect_extensions = ["csproj", "fsproj", "sln", "props"]
 
 [rust]
 symbol = " "
 style = "bold t_rust"
-version_format = "v${major}.${minor}"
 format = "via [$symbol$version]($style) "
 
 [golang]
 symbol = "󰟓 "
 style = "bold t_go"
-version_format = "v${major}.${minor}"
 format = "via [$symbol$version]($style) "
 
 [python]
 symbol = "󰌠 "
 style = "bold t_py"
-version_format = "v${major}.${minor}"
 format = "via [$symbol$version]($style) "
+python_binary = [["mise", "exec", "--", "python"]]
 
 [docker_context]
 symbol = "󰡨 "
 style = "bold t_docker"
 format = "via [$symbol$context]($style) "
-only_with_files = true
 
 [azure]
 symbol = "󰠅 "
 style = "bold t_azure"
 format = "on [$symbol$subscription]($style) "
-disabled = false
 
 [package]
 symbol = "󰏗 "
 style = "bold t_pkg"
-version_format = "v${major}.${minor}"
 format = "is [$symbol$version]($style) "
-disabled = false
 
 [cmd_duration]
-min_time = 2_000
 style = "bold t_lang"
 format = "took [$duration]($style) "
 
 [status]
 disabled = false
+pipestatus = true
+recognize_signal_code = true
 symbol = "✘"
 style = "bold t_err"
 format = "[$symbol $status]($style) "
