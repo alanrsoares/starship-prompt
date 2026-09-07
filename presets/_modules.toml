@@ -43,13 +43,23 @@ deleted = "✘${count}"
 style = "bg:t_git fg:t_git_state_fg bold"
 format = "[ 󰈻 $state( $progress_current/$progress_total) ]($style)"
 
+[deno]
+symbol = ""
+style = "bg:t_deno fg:t_lang_fg bold"
+version_format = "v${major}.${minor}"
+format = "[ $symbol $version ]($style)"
+detect_files = ["deno.json", "deno.jsonc", "deno.lock"]
+detect_folders = []
+detect_extensions = []
+
 [bun]
-symbol = "󰛦"
+symbol = ""
 style = "bg:t_bun fg:t_lang_fg bold"
 version_format = "v${major}.${minor}"
 format = "[ $symbol $version ]($style)"
-detect_files = ["bun.lockb", "bun.lock", "bunfig.toml", "package.json"]
-detect_extensions = ["ts", "tsx"]
+detect_files = ["bun.lockb", "bun.lock", "bunfig.toml"]
+detect_folders = []
+detect_extensions = []
 
 [nodejs]
 symbol = ""
@@ -57,6 +67,7 @@ style = "bg:t_node fg:t_lang_fg bold"
 version_format = "v${major}.${minor}"
 format = "[ $symbol $version ]($style)"
 detect_files = ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", ".nvmrc", ".node-version"]
+detect_folders = []
 detect_extensions = []
 
 [dotnet]

@@ -46,8 +46,9 @@ is_module_disabled() {
 }
 
 has_rust()   { [ -f Cargo.toml ] || [ -f Cargo.lock ] || has_glob *.rs; }
-has_bun()    { [ -f bun.lockb ] || [ -f bun.lock ] || [ -f bunfig.toml ] || [ -f package.json ] || has_glob *.ts *.tsx; }
-has_node()   { [ -f package-lock.json ] || [ -f yarn.lock ] || [ -f pnpm-lock.yaml ] || [ -f .nvmrc ] || [ -f .node-version ] || [ -d node_modules ]; }
+has_deno()   { [ -f deno.json ] || [ -f deno.jsonc ] || [ -f deno.lock ]; }
+has_bun()    { [ -f bun.lockb ] || [ -f bun.lock ] || [ -f bunfig.toml ]; }
+has_node()   { [ -f package-lock.json ] || [ -f yarn.lock ] || [ -f pnpm-lock.yaml ] || [ -f .nvmrc ] || [ -f .node-version ]; }
 has_dotnet() { has_glob *.csproj *.fsproj *.sln *.slnx *.props; }
 has_go()     { [ -f go.mod ] || [ -f go.sum ] || [ -f go.work ] || has_glob *.go; }
 has_py()     { [ -f pyproject.toml ] || [ -f requirements.txt ] || [ -f Pipfile ] || [ -f setup.py ] || [ -f setup.cfg ] || [ -f .python-version ] || has_glob *.py; }
@@ -69,6 +70,7 @@ has_time()   { return 0; }
 mod_active() {
   case "$1" in
     rust)   has_rust ;;
+    deno)   has_deno ;;
     bun)    has_bun ;;
     node)   has_node ;;
     dotnet) has_dotnet ;;
@@ -82,8 +84,8 @@ mod_active() {
   esac
 }
 
-INDICATORS="rust:rust bun:bun node:nodejs dotnet:dotnet go:golang py:python pkg:package docker:docker_context azure:azure time:time"
-ORDER="rust bun node dotnet go py pkg docker azure time"
+INDICATORS="rust:rust deno:deno bun:bun node:nodejs dotnet:dotnet go:golang py:python pkg:package docker:docker_context azure:azure time:time"
+ORDER="rust deno bun node dotnet go py pkg docker azure time"
 
 first_indicator() {
   for m in $ORDER; do

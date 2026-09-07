@@ -14,6 +14,7 @@ $character"""
 
 right_format = """
 $rust\
+$deno\
 $bun\
 $nodejs\
 $dotnet\
@@ -52,15 +53,29 @@ deleted = '✘${count} '
 style = "bold t_git_state"
 format = '([󰈻 $state( $progress_current/$progress_total)]($style) )'
 
+[deno]
+symbol = " "
+style = "bold t_deno"
+format = "via [$symbol$version]($style) "
+detect_files = ["deno.json", "deno.jsonc", "deno.lock"]
+detect_folders = []
+detect_extensions = []
+
 [bun]
-symbol = "󰛦 "
+symbol = " "
 style = "bold t_bun"
 format = "via [$symbol$version]($style) "
+detect_files = ["bun.lockb", "bun.lock", "bunfig.toml"]
+detect_folders = []
+detect_extensions = []
 
 [nodejs]
 symbol = " "
 style = "bold t_node"
 format = "via [$symbol$version]($style) "
+detect_files = ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", ".nvmrc", ".node-version"]
+detect_folders = []
+detect_extensions = []
 
 [dotnet]
 symbol = "󰌛 "
