@@ -17,16 +17,5 @@ $line_break\
 $character"""
 
 right_format = """\
-${custom.r_lang_start}\
-$rust$bun$nodejs$dotnet$golang$python\
-${custom.r_lang_to_pkg}\
-${custom.r_lang_to_time}\
-${custom.r_lang_end}\
-${custom.r_pkg_start}\
-$package$docker_context$azure\
-${custom.r_pkg_to_time}\
-${custom.r_pkg_end}\
-${custom.r_time_start}\
-$jobs$cmd_duration$time\
-${custom.r_time_end}"""
+__RIGHT_RIBBON__"""
 

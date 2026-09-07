@@ -168,9 +168,21 @@ prompt_assemble() {
   esac
   parts+=("$preset_dir/_palettes.toml")
 
+  local assembled
+  assembled=$(_prompt_concat "${parts[@]}")
+  case "$layout" in
+    slanted|framed)
+      local rail gen_toml
+      rail=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_rail)
+      gen_toml=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_toml)
+      assembled="${assembled//__RIGHT_RIBBON__/$rail}"
+      assembled+=$'\n\n'"$gen_toml"
+      ;;
+  esac
+
   # Root keys (format/right_format) MUST precede any [table] — TOML assigns
   # bare keys to the most recent table.
-  _prompt_concat "${parts[@]}" > "$outfile"
+  printf '%s\n' "$assembled" > "$outfile"
   _prompt_set_palette "$outfile" "$theme"
 
   local mod

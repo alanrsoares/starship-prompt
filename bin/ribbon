@@ -31,9 +31,6 @@ case "${1:-}" in
     ;;
 esac
 
-in_git=0
-git rev-parse --is-inside-work-tree >/dev/null 2>&1 && in_git=1
-
 has_glob() {
   for f in "$@"; do
     [ -e "$f" ] && return 0
@@ -45,61 +42,135 @@ config="${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
 
 is_module_disabled() {
   [ -f "$config" ] || return 1
-  awk -v m="[$1]" '$0==m{getline; if ($0 ~ /disabled[[:space:]]*=[[:space:]]*true/) exit 0; exit 1}' "$config" 2>/dev/null
+  grep -A2 "^\[$1\]" "$config" 2>/dev/null | grep -q "disabled[[:space:]]*=[[:space:]]*true"
+}
+
+has_rust()   { [ -f Cargo.toml ] || [ -f Cargo.lock ] || has_glob *.rs; }
+has_bun()    { [ -f bun.lockb ] || [ -f bun.lock ] || [ -f bunfig.toml ] || [ -f package.json ] || has_glob *.ts *.tsx; }
+has_node()   { [ -f package-lock.json ] || [ -f yarn.lock ] || [ -f pnpm-lock.yaml ] || [ -f .nvmrc ] || [ -f .node-version ] || [ -d node_modules ]; }
+has_dotnet() { has_glob *.csproj *.fsproj *.sln *.slnx *.props; }
+has_go()     { [ -f go.mod ] || [ -f go.sum ] || [ -f go.work ] || has_glob *.go; }
+has_py()     { [ -f pyproject.toml ] || [ -f requirements.txt ] || [ -f Pipfile ] || [ -f setup.py ] || [ -f setup.cfg ] || [ -f .python-version ] || has_glob *.py; }
+has_pkg()    {
+  if [ -f package.json ]; then
+    grep -q '"private"[[:space:]]*:[[:space:]]*true' package.json 2>/dev/null && return 1
+    grep -q '"version"' package.json 2>/dev/null && return 0
+  fi
+  if [ -f Cargo.toml ] && grep -q 'version[[:space:]]*=' Cargo.toml 2>/dev/null; then return 0; fi
+  if [ -f pyproject.toml ] && grep -q 'version[[:space:]]*=' pyproject.toml 2>/dev/null; then return 0; fi
+  if [ -f pom.xml ] && grep -q '<version>' pom.xml 2>/dev/null; then return 0; fi
+  if [ -f composer.json ] && grep -q '"version"' composer.json 2>/dev/null; then return 0; fi
+  return 1
+}
+has_docker() { [ -f Dockerfile ] || [ -f docker-compose.yml ] || [ -f docker-compose.yaml ] || [ -f Containerfile ]; }
+has_azure()  { [ -n "${AZURE_CONFIG_DIR:-}" ] || [ -n "${ARM_SUBSCRIPTION_ID:-}" ]; }
+has_time()   { return 0; }
+
+mod_active() {
+  case "$1" in
+    rust)   has_rust ;;
+    bun)    has_bun ;;
+    node)   has_node ;;
+    dotnet) has_dotnet ;;
+    go)     has_go ;;
+    py)     has_py ;;
+    pkg)    has_pkg ;;
+    docker) has_docker ;;
+    azure)  has_azure ;;
+    time)   has_time ;;
+    *) return 1 ;;
+  esac
+}
+
+INDICATORS="rust:rust bun:bun node:nodejs dotnet:dotnet go:golang py:python pkg:package docker:docker_context azure:azure time:time"
+ORDER="rust bun node dotnet go py pkg docker azure time"
+
+first_indicator() {
+  for m in $ORDER; do
+    if mod_active "$m"; then
+      printf '%s' "$m"
+      return 0
+    fi
+  done
+  printf 'time'
+}
+
+has_trans() {
+  from="$1"
+  to="$2"
+  mod_active "$from" || return 1
+  mod_active "$to" || return 1
+  
+  in_range=0
+  for m in $ORDER; do
+    if [ "$m" = "$from" ]; then
+      in_range=1
+      continue
+    fi
+    if [ "$m" = "$to" ]; then
+      return 0
+    fi
+    if [ "$in_range" -eq 1 ] && mod_active "$m"; then
+      return 1
+    fi
+  done
+  return 1
+}
+
+gen_rail() {
+  for item in $INDICATORS; do
+    id="${item%%:*}"
+    printf '${custom.r_start_%s}\\\n' "$id"
+  done
+  set -- $INDICATORS
+  while [ $# -gt 0 ]; do
+    curr="$1"
+    curr_id="${curr%%:*}"
+    curr_mod="${curr#*:}"
+    shift
+    if [ "$curr_id" = "time" ]; then
+      printf '$jobs\\\n$cmd_duration\\\n'
+    fi
+    printf '$%s' "$curr_mod"
+    if [ $# -gt 0 ]; then
+      printf '\\\n'
+    fi
+    for next in "$@"; do
+      next_id="${next%%:*}"
+      printf '${custom.r_%s_%s}\\\n' "$curr_id" "$next_id"
+    done
+  done
+}
+
+gen_toml() {
+  printf '# --- Generated Right Ribbon Transitions & Start Caps ---\n\n'
+  for item in $INDICATORS; do
+    id="${item%%:*}"
+    printf '[custom.r_start_%s]\nwhen = "$STARSHIP_PROMPT_HOME/bin/ribbon r_first %s"\nformat = "[](t_%s)"\n\n' "$id" "$id" "$id"
+  done
+  set -- $INDICATORS
+  while [ $# -gt 0 ]; do
+    curr="$1"
+    curr_id="${curr%%:*}"
+    shift
+    for next in "$@"; do
+      next_id="${next%%:*}"
+      printf '[custom.r_%s_%s]\nwhen = "$STARSHIP_PROMPT_HOME/bin/ribbon has_trans %s %s"\nformat = "[](fg:t_%s bg:t_%s)"\n\n' "$curr_id" "$next_id" "$curr_id" "$next_id" "$curr_id" "$next_id"
+    done
+  done
 }
 
 case "${1:-}" in
-  git_ok)  [ "$in_git" -eq 1 ] && [ "$failed" -eq 0 ] ;;
-  git_err) [ "$in_git" -eq 1 ] && [ "$failed" -ne 0 ] ;;
-  dir_ok)  [ "$in_git" -eq 0 ] && [ "$failed" -eq 0 ] ;;
-  dir_err) [ "$in_git" -eq 0 ] && [ "$failed" -ne 0 ] ;;
-
-  r_*)
-    has_time=1
-    if is_module_disabled "time"; then
-      has_time=0
-    fi
-
-    has_pkg=0
-    if ! is_module_disabled "package" && { [ -f package.json ] || [ -f Cargo.toml ] || [ -f pyproject.toml ] || [ -f pom.xml ] || [ -f build.gradle ] || [ -f composer.json ]; }; then
-      has_pkg=1
-    elif ! is_module_disabled "docker_context" && { [ -f Dockerfile ] || [ -f docker-compose.yml ] || [ -f docker-compose.yaml ] || [ -f Containerfile ]; }; then
-      has_pkg=1
-    elif ! is_module_disabled "azure" && { [ -n "${AZURE_CONFIG_DIR:-}" ] || [ -n "${ARM_SUBSCRIPTION_ID:-}" ]; }; then
-      has_pkg=1
-    fi
-
-    has_lang=0
-    if [ -f Cargo.toml ] || [ -f Cargo.lock ] || \
-       [ -f package.json ] || [ -f package-lock.json ] || [ -f yarn.lock ] || [ -f pnpm-lock.yaml ] || [ -f bun.lockb ] || [ -f bun.lock ] || [ -f bunfig.toml ] || [ -f .nvmrc ] || [ -f .node-version ] || \
-       [ -f go.mod ] || [ -f go.sum ] || [ -f go.work ] || \
-       [ -f pyproject.toml ] || [ -f requirements.txt ] || [ -f Pipfile ] || [ -f setup.py ] || [ -f setup.cfg ] || [ -f .python-version ]; then
-      has_lang=1
-    elif has_glob *.rs *.ts *.tsx *.js *.mjs *.cjs *.jsx *.go *.py *.csproj *.fsproj *.sln *.props *.cs *.fs; then
-      has_lang=1
-    fi
-
-    case "$1" in
-      r_lang_start)   [ "$has_lang" -eq 1 ] ;;
-      r_lang_to_pkg)  [ "$has_lang" -eq 1 ] && [ "$has_pkg" -eq 1 ] ;;
-      r_lang_to_time) [ "$has_lang" -eq 1 ] && [ "$has_pkg" -eq 0 ] && [ "$has_time" -eq 1 ] ;;
-      r_lang_end)     [ "$has_lang" -eq 1 ] && [ "$has_pkg" -eq 0 ] && [ "$has_time" -eq 0 ] ;;
-
-      r_pkg_start)    [ "$has_lang" -eq 0 ] && [ "$has_pkg" -eq 1 ] ;;
-      r_pkg_to_time)  [ "$has_pkg" -eq 1 ] && [ "$has_time" -eq 1 ] ;;
-      r_pkg_end)      [ "$has_pkg" -eq 1 ] && [ "$has_time" -eq 0 ] ;;
-
-      r_time_start)   [ "$has_lang" -eq 0 ] && [ "$has_pkg" -eq 0 ] && [ "$has_time" -eq 1 ] ;;
-      r_time_end)     [ "$has_time" -eq 1 ] ;;
-      *)
-        echo "usage: ribbon [git_ok|git_err|dir_ok|dir_err|status|r_*]" >&2
-        exit 2
-        ;;
-    esac
-    ;;
-
+  git_ok)    [ "$failed" -eq 0 ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1 ;;
+  git_err)   [ "$failed" -ne 0 ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1 ;;
+  dir_ok)    [ "$failed" -eq 0 ] && ! git rev-parse --is-inside-work-tree >/dev/null 2>&1 ;;
+  dir_err)   [ "$failed" -ne 0 ] && ! git rev-parse --is-inside-work-tree >/dev/null 2>&1 ;;
+  r_first)   [ "$(first_indicator)" = "${2:-}" ] ;;
+  has_trans) has_trans "${2:-}" "${3:-}" ;;
+  gen_rail)  gen_rail ;;
+  gen_toml)  gen_toml ;;
   *)
-    echo "usage: ribbon git_ok|git_err|dir_ok|dir_err|status|r_*" >&2
+    echo "usage: ribbon git_ok|git_err|dir_ok|dir_err|status|r_first|has_trans|gen_rail|gen_toml" >&2
     exit 2
     ;;
 esac

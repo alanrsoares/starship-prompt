@@ -45,7 +45,7 @@ format = "[ 󰈻 $state( $progress_current/$progress_total) ]($style)"
 
 [bun]
 symbol = "󰛦"
-style = "bg:t_lang fg:t_lang_fg bold"
+style = "bg:t_bun fg:t_lang_fg bold"
 version_format = "v${major}.${minor}"
 format = "[ $symbol $version ]($style)"
 detect_files = ["bun.lockb", "bun.lock", "bunfig.toml", "package.json"]
@@ -53,7 +53,7 @@ detect_extensions = ["ts", "tsx"]
 
 [nodejs]
 symbol = ""
-style = "bg:t_lang fg:t_lang_fg bold"
+style = "bg:t_node fg:t_lang_fg bold"
 version_format = "v${major}.${minor}"
 format = "[ $symbol $version ]($style)"
 detect_files = ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", ".nvmrc", ".node-version"]
@@ -61,39 +61,39 @@ detect_extensions = []
 
 [dotnet]
 symbol = "󰌛"
-style = "bg:t_lang fg:t_lang_fg bold"
+style = "bg:t_dotnet fg:t_lang_fg bold"
 version_format = "v${major}.${minor}"
-format = "[ $symbol ($version )]($style)"
+format = "[ $symbol ($version) ]($style)"
 detect_extensions = ["csproj", "fsproj", "sln", "props"]
 
 [rust]
 symbol = ""
-style = "bg:t_lang fg:t_lang_fg bold"
+style = "bg:t_rust fg:t_lang_fg bold"
 version_format = "v${major}.${minor}"
 format = "[ $symbol $version ]($style)"
 
 [golang]
 symbol = "󰟓"
-style = "bg:t_lang fg:t_lang_fg bold"
+style = "bg:t_go fg:t_lang_fg bold"
 version_format = "v${major}.${minor}"
 format = "[ $symbol $version ]($style)"
 
 [python]
 symbol = "󰌠"
-style = "bg:t_lang fg:t_lang_fg bold"
+style = "bg:t_py fg:t_lang_fg bold"
 version_format = "v${major}.${minor}"
 format = "[ $symbol $version ]($style)"
 python_binary = [["mise", "exec", "--", "python"]]
 
 [docker_context]
 symbol = "󰡨"
-style = "bg:t_pkg fg:t_pkg_fg bold"
+style = "bg:t_docker fg:t_pkg_fg bold"
 format = "[ $symbol $context ]($style)"
 only_with_files = true
 
 [azure]
 symbol = "󰠅"
-style = "bg:t_pkg fg:t_pkg_fg bold"
+style = "bg:t_azure fg:t_pkg_fg bold"
 format = "[ $symbol $subscription ]($style)"
 disabled = false
 
@@ -118,7 +118,7 @@ format = "[ 󱎫 $duration ]($style)"
 disabled = false
 time_format = "%R"
 style = "bg:t_time fg:t_time_fg bold"
-format = "[  $time ]($style)"
+format = "[  $time ]($style)[](fg:t_time)"
 
 [character]
 success_symbol = "[❯](bold t_char_ok) "
