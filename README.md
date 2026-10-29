@@ -6,9 +6,11 @@ Git-tracked Starship layouts, palettes, and shell helpers for this machine.
 
 ```
 starship-prompt/
-├── bin/ribbon          # ribbon end-cap helper (left caps, right-ribbon `env` flags, generators)
+├── bin/ribbon          # ribbon end-cap helper (POSIX sh: Unix)
+├── bin/ribbon.cmd      # ribbon end-cap helper (cmd: Windows)
 ├── presets/            # layout TOMLs + _shared.toml / _modules.toml / _ribbon.toml / _palettes.toml
 ├── shell/prompt.zsh    # zsh: set-prompt, set-theme, configure-prompt, assemble helpers
+├── shell/prompt.bash   # bash: set-prompt, set-theme, configure-prompt, assemble helpers
 ├── shell/prompt.ps1    # powershell: set-prompt, set-theme, configure-prompt, assemble helpers
 ├── tests/test.zsh      # zsh tests/test.zsh — ribbon logic, assemble validation, all layout×theme combos
 └── README.md
@@ -34,6 +36,15 @@ In `~/.zshrc`, after `starship init zsh`:
 export ZLE_RPROMPT_INDENT=0
 eval "$(starship init zsh)"
 source "$HOME/dev/starship-prompt/shell/prompt.zsh"
+```
+
+### Git Bash & Linux (Bash)
+
+In `~/.bashrc`, after `eval "$(starship init bash)"`:
+
+```bash
+export STARSHIP_PROMPT_HOME="$HOME/dev/starship-prompt"
+source "$STARSHIP_PROMPT_HOME/shell/prompt.bash"
 ```
 
 ### Windows (PowerShell)

@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# starship-prompt — layout/theme switcher, assemble helper, configure wizard for Bash
+# Sourced from ~/.bashrc after `starship init bash`.
+
+if [ -z "${STARSHIP_PROMPT_HOME:-}" ]; then
+  STARSHIP_PROMPT_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  export STARSHIP_PROMPT_HOME
+fi
+
+[[ ":$PATH:" != *":$STARSHIP_PROMPT_HOME/bin:"* ]] && export PATH="$STARSHIP_PROMPT_HOME/bin:$PATH"
+
+prompt_starship_precmd() {
+  local last_status=$?
+  export STARSHIP_CMD_STATUS=$last_status
+  export STARSHIP_PROMPT_PIPE_STATUS="${PIPESTATUS[*]}"
+  if [ -x "$STARSHIP_PROMPT_HOME/bin/ribbon" ]; then
+    eval "$("$STARSHIP_PROMPT_HOME/bin/ribbon" env 2>/dev/null)"
+  fi
+  return $last_status
+}
+starship_precmd_user_func="prompt_starship_precmd"
+
+_prompt_config_path() {
+  printf '%s' "${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
+}
+
+_prompt_presets() {
+  printf '%s' "$STARSHIP_PROMPT_HOME/presets"
+}
+
+_prompt_layout_catalog() {
+  printf '%s\n' \
+    'slanted	Seamless Powerline Ribbon' \
+    'framed	2-Line Framed with Connector Bar' \
+    'pills	Modern Rounded Capsules' \
+    'arrows	Classic Powerline Arrows' \
+    'lean	Sub-millisecond Minimalist Text'
+}
+
+_prompt_theme_catalog() {
+  printf '%s\n' \
+    'catppuccin_mocha	Authentic Mocha Dark — matches Ghostty' \
+    'catppuccin_latte	Catppuccin Light' \
+    'catppuccin_frappe	Catppuccin Medium Dark' \
+    'catppuccin_macchiato	Catppuccin Macchiato Dark' \
+    'tokyonight	Tokyo Night Dark' \
+    'dracula	Dracula Classic Dark' \
+    'nord	Nord Arctic Blue' \
+    'gruvbox	Gruvbox Warm Retro Dark' \
+    'p10k_rainbow	Powerline10k Vivid Rainbow'
+}
+
+prompt_assemble() {
+  local layout="$1" theme="$2" outfile="$3"
+  shift 3
+  local preset_dir layout_file
+  preset_dir="$(_prompt_presets)"
+  layout_file="$preset_dir/${layout}.toml"
+
+  if [ -z "$layout" ] || [ ! -f "$layout_file" ]; then
+    echo "Unknown layout: $layout" >&2
+    return 1
+  fi
+  if [ -z "$theme" ]; then
+    echo "Theme is required" >&2
+    return 1
+  fi
+
+  local parts=("$preset_dir/_shared.toml" "$layout_file")
+  if [ "$layout" = "slanted" ] || [ "$layout" = "framed" ]; then
+    parts+=("$preset_dir/_modules.toml" "$preset_dir/_ribbon.toml")
+  fi
+  parts+=("$preset_dir/_palettes.toml")
+
+  local tmp="${outfile}.tmp.$$"
+  local first=1
+  for f in "${parts[@]}"; do
+    [ -f "$f" ] || continue
+    [ "$first" -eq 1 ] || printf '\n' >> "$tmp"
+    cat "$f" >> "$tmp"
+    first=0
+  done
+
+  if [ "$layout" = "slanted" ] || [ "$layout" = "framed" ]; then
+    local rail gen_toml
+    rail=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_rail)
+    gen_toml=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_toml)
+    sed -i "s/__RIGHT_RIBBON__/$rail/g" "$tmp" 2>/dev/null || {
+      # Fallback for BSD/macOS sed or multi-line replacement
+      awk -v r="$rail" '{gsub(/__RIGHT_RIBBON__/, r)}1' "$tmp" > "$tmp.r" && mv "$tmp.r" "$tmp"
+    }
+    printf '\n\n%s\n' "$gen_toml" >> "$tmp"
+  fi
+
+  sed -i "s/^palette = .*/palette = \"$theme\"/" "$tmp"
+
+  for mod in "$@"; do
+    if [ -n "$mod" ]; then
+      awk -v m="$mod" '
+        $0 ~ "^\\[" m "\\]" { print; print "disabled = true"; in_sec = 1; next }
+        /^\[/ { in_sec = 0; print; next }
+        in_sec && /^disabled[ \t]*=/ { next }
+        { print }
+      ' "$tmp" > "$tmp.d" && mv "$tmp.d" "$tmp"
+    fi
+  done
+
+  mkdir -p "$(dirname "$outfile")"
+  mv "$tmp" "$outfile"
+}
+
+set-prompt() {
+  local config="$(_prompt_config_path)"
+  local layout="${1:-}" theme="${2:-}"
+
+  if [ -z "$layout" ]; then
+    if command -v fzf >/dev/null 2>&1; then
+      layout=$(_prompt_layout_catalog | fzf --prompt="Select Layout > " --delimiter=$'\t' --with-nth=1,2 | awk -F'\t' '{print $1}')
+      [ -n "$layout" ] || { echo "Cancelled."; return 0; }
+    else
+      layout="slanted"
+    fi
+  fi
+
+  if [ -z "$theme" ]; then
+    if [ -f "$config" ]; then
+      theme=$(awk -F'"' '/^palette = / {print $2}' "$config")
+    fi
+    [ -n "$theme" ] || theme="catppuccin_mocha"
+  fi
+
+  [ -f "$config" ] && cp "$config" "$config.bak"
+  prompt_assemble "$layout" "$theme" "$config"
+  printf '✨ Starship layout: %s | %s\n' "$layout" "$theme"
+}
+
+set-theme() {
+  local config="$(_prompt_config_path)"
+  local theme="${1:-}"
+
+  if [ -z "$theme" ]; then
+    if command -v fzf >/dev/null 2>&1; then
+      theme=$(_prompt_theme_catalog | fzf --prompt="Select Theme > " --delimiter=$'\t' --with-nth=1,2 | awk -F'\t' '{print $1}')
+      [ -n "$theme" ] || { echo "Cancelled."; return 0; }
+    else
+      theme="catppuccin_mocha"
+    fi
+  fi
+
+  [ -f "$config" ] && cp "$config" "$config.bak"
+  sed -i "s/^palette = .*/palette = \"$theme\"/" "$config"
+  printf '🎨 Starship color theme switched to: %s\n' "$theme"
+}
+alias set-palette="set-theme"

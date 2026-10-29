@@ -9,6 +9,12 @@ if (-not $env:STARSHIP_PROMPT_HOME) {
     $env:STARSHIP_PROMPT_HOME = (Split-Path -Parent $scriptDir).Replace('\', '/')
 }
 
+# Ensure starship-prompt bin directory is in PATH for ribbon helpers
+$promptBin = "$env:STARSHIP_PROMPT_HOME/bin"
+if ($env:Path -notlike "*$promptBin*") {
+    $env:Path = "$promptBin;$env:Path"
+}
+
 # --- Catalogs -----------------------------------------------------------------
 
 function _prompt_layout_catalog {
@@ -60,19 +66,7 @@ function _prompt_update_ribbon_env {
     }
 }
 
-# Wrap prompt to export status and set ribbon env vars
-if (Test-Path function:prompt) {
-    if (-not $script:OriginalStarshipPrompt) {
-        $script:OriginalStarshipPrompt = $function:prompt
-        function global:prompt {
-            $lastExit = if ($global:LASTEXITCODE -ne $null) { $global:LASTEXITCODE } else { 0 }
-            $env:STARSHIP_CMD_STATUS = "$lastExit"
-            _prompt_update_ribbon_env
-            $global:LASTEXITCODE = $lastExit
-            & $script:OriginalStarshipPrompt
-        }
-    }
-}
+# Prompt wrapper removed
 
 # --- Assemble -----------------------------------------------------------------
 
@@ -123,9 +117,15 @@ function prompt_assemble {
     $assembled = $parts -join "`n`n"
 
     if ($Layout -in @('slanted', 'framed')) {
-        $sh = if (Get-Command sh -ErrorAction SilentlyContinue) { "sh" } else { "bash" }
-        $rail = & $sh "$env:STARSHIP_PROMPT_HOME/bin/ribbon" gen_rail
-        $genToml = & $sh "$env:STARSHIP_PROMPT_HOME/bin/ribbon" gen_toml
+        $prevEncoding = [Console]::OutputEncoding
+        try {
+            [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+            $sh = if (Get-Command sh -ErrorAction SilentlyContinue) { "sh" } else { "bash" }
+            $rail = & $sh "$env:STARSHIP_PROMPT_HOME/bin/ribbon" gen_rail
+            $genToml = & $sh "$env:STARSHIP_PROMPT_HOME/bin/ribbon" gen_toml
+        } finally {
+            [Console]::OutputEncoding = $prevEncoding
+        }
         $assembled = $assembled.Replace('__RIGHT_RIBBON__', ($rail -join "`n"))
         $assembled += "`n`n" + ($genToml -join "`n")
     }
