@@ -8,7 +8,8 @@ Git-tracked Starship layouts, palettes, and shell helpers for this machine.
 starship-prompt/
 ├── bin/ribbon          # ribbon end-cap helper (left caps, right-ribbon `env` flags, generators)
 ├── presets/            # layout TOMLs + _shared.toml / _modules.toml / _ribbon.toml / _palettes.toml
-├── shell/prompt.zsh    # set-prompt, set-theme, configure-prompt, assemble helpers
+├── shell/prompt.zsh    # zsh: set-prompt, set-theme, configure-prompt, assemble helpers
+├── shell/prompt.ps1    # powershell: set-prompt, set-theme, configure-prompt, assemble helpers
 ├── tests/test.zsh      # zsh tests/test.zsh — ribbon logic, assemble validation, all layout×theme combos
 └── README.md
 ```
@@ -21,9 +22,11 @@ _shared.toml + layout.toml + (_modules.toml + _ribbon.toml for slanted|framed) +
 
 Optional wizard toggles (`os`, `time`, `azure`, `package`; only those the layout defines) flip `disabled = true` in-place after assemble. Disabled modules drop out of the right ribbon's caps. The previous config is kept as `starship.toml.bak`.
 
-The right ribbon's caps are `env_var` modules driven by `RIBBON_*` flags that `bin/ribbon env` exports once per prompt (from the precmd hook in `shell/prompt.zsh`), so they cost no extra processes.
+The right ribbon's caps are `env_var` modules driven by `RIBBON_*` flags that `bin/ribbon env` exports once per prompt (from the precmd hook in `shell/prompt.zsh` or prompt hook in `shell/prompt.ps1`), so they cost no extra processes.
 
 ## Setup
+
+### macOS & Linux (Zsh)
 
 In `~/.zshrc`, after `starship init zsh`:
 
@@ -33,11 +36,21 @@ eval "$(starship init zsh)"
 source "$HOME/dev/starship-prompt/shell/prompt.zsh"
 ```
 
+### Windows (PowerShell)
+
+In `$PROFILE`, after `starship init powershell`:
+
+```powershell
+$env:STARSHIP_PROMPT_HOME = "$HOME/dev/starship-prompt".Replace('\', '/')
+Invoke-Expression (&starship init powershell)
+. "$env:STARSHIP_PROMPT_HOME/shell/prompt.ps1"
+```
+
 Requires [fzf](https://github.com/junegunn/fzf) for interactive pickers and `configure-prompt`.
 
 ## Usage
 
-```zsh
+```sh
 configure-prompt                    # multi-step wizard (layout → theme → modules → preview → apply)
 
 set-prompt                          # fzf layout picker (keeps current theme)
