@@ -7,9 +7,12 @@ export STARSHIP_PROMPT_HOME
 
 # Starship sets STARSHIP_CMD_STATUS in precmd but does not export it.
 # STARSHIP_PIPE_STATUS is a zsh array — export a scalar copy for bin/ribbon.
+# `ribbon env` sets the RIBBON_* flags read by the right-ribbon env_var caps
+# (one fork per prompt instead of one per cap).
 prompt_starship_export_status() {
   export STARSHIP_CMD_STATUS
   export STARSHIP_PROMPT_PIPE_STATUS="${STARSHIP_PIPE_STATUS[*]}"
+  eval "$("$STARSHIP_PROMPT_HOME/bin/ribbon" env 2>/dev/null)"
 }
 precmd_functions=(${precmd_functions:#prompt_starship_export_status})
 precmd_functions+=(prompt_starship_export_status)
@@ -62,12 +65,17 @@ _prompt_theme_catalog() {
 }
 
 _prompt_option_catalog() {
-  # name	description  (all default on)
+  # args: layout. name<TAB>description (all default on), only modules the layout defines.
+  local line f
+  local -a files=($(_prompt_layout_files "$1"))
   printf '%s\n' \
     'os	OS badge' \
     'time	Clock' \
     'azure	Azure subscription' \
-    'package	Package version'
+    'package	Package version' |
+  while IFS= read -r line; do
+    grep -qs "^\[${line%%$'\t'*}\]" "${files[@]}" && printf '%s\n' "$line"
+  done
 }
 
 _prompt_catalog_ids() {
@@ -92,25 +100,15 @@ _prompt_require_fzf() {
   }
 }
 
-# stdin: TSV catalog → stdout: selected id(s) (col 1). Esc → empty + exit 1.
+# stdin: TSV catalog → stdout: selected id(s) (col 1). Esc/no match → exit 1.
 # args: prompt [extra fzf args...]
 # With --multi, prints one id per line.
 _prompt_fzf_pick() {
-  local prompt="$1"
+  local prompt="$1" out
   shift
-  local out pick_rc
   _prompt_require_fzf || return 1
-  out=$(fzf --prompt="$prompt" --delimiter=$'\t' --height=40% --reverse "$@" \
-    | awk -F'\t' 'NF { print $1 }')
-  pick_rc=$?
-  # fzf exits 1 on Esc; pipeline may report awk's rc — treat empty+cancel carefully
-  if [[ -z "$out" && $pick_rc -ne 0 ]]; then
-    return 1
-  fi
-  # Esc often yields empty with rc 1 from fzf; --multi Enter with nothing
-  # selected yields empty with rc 0.
-  printf '%s\n' "$out"
-  return 0
+  out=$(fzf --prompt="$prompt" --delimiter=$'\t' --height=40% --reverse "$@") || return 1
+  print -r -- "$out" | awk -F'\t' 'NF { print $1 }'
 }
 
 _prompt_pick_or_cancel() {
@@ -143,6 +141,15 @@ _prompt_concat() {
   done
 }
 
+# Preset fragments for a layout, in assemble order.
+_prompt_layout_files() {
+  local d="$(_prompt_presets)"
+  printf '%s\n' "$d/_shared.toml" "$d/$1.toml"
+  case "$1" in
+    slanted|framed) printf '%s\n' "$d/_modules.toml" "$d/_ribbon.toml" ;;
+  esac
+}
+
 # prompt_assemble LAYOUT THEME OUTFILE [disabled_modules...]
 prompt_assemble() {
   local layout="$1" theme="$2" outfile="$3"
@@ -152,7 +159,7 @@ prompt_assemble() {
   preset_dir="$(_prompt_presets)"
   layout_file="$preset_dir/${layout}.toml"
 
-  if [[ -z "$layout" || ! -f "$layout_file" ]]; then
+  if [[ -z "$layout" || "$layout" == _* || "$layout" == */* || ! -f "$layout_file" ]]; then
     _prompt_err "Unknown layout: ${layout:-<empty>}"
     _prompt_err "Layouts: $(_prompt_usage_layouts)"
     return 1
@@ -161,13 +168,13 @@ prompt_assemble() {
     _prompt_err "Theme is required"
     return 1
   fi
+  if ! grep -Fxq "[palettes.$theme]" "$preset_dir/_palettes.toml"; then
+    _prompt_err "Unknown theme: $theme"
+    _prompt_err "Themes: $(_prompt_usage_themes)"
+    return 1
+  fi
 
-  local -a parts=("$preset_dir/_shared.toml" "$layout_file")
-  case "$layout" in
-    slanted|framed) parts+=("$preset_dir/_modules.toml" "$preset_dir/_ribbon.toml") ;;
-  esac
-  parts+=("$preset_dir/_palettes.toml")
-
+  local -a parts=(${(f)"$(_prompt_layout_files "$layout")"} "$preset_dir/_palettes.toml")
   local assembled
   assembled=$(_prompt_concat "${parts[@]}")
   case "$layout" in
@@ -181,18 +188,24 @@ prompt_assemble() {
   esac
 
   # Root keys (format/right_format) MUST precede any [table] — TOML assigns
-  # bare keys to the most recent table.
-  printf '%s\n' "$assembled" > "$outfile"
-  _prompt_set_palette "$outfile" "$theme"
+  # bare keys to the most recent table. Build in a temp file, then mv, so a
+  # failure never leaves a half-written config.
+  local tmp="${outfile}.tmp.$$"
+  printf '%s\n' "$assembled" > "$tmp" || return 1
+  _prompt_set_palette "$tmp" "$theme"
 
   local mod
   for mod in "${disabled[@]}"; do
-    [[ -n "$mod" ]] && _prompt_set_module_disabled "$outfile" "$mod"
+    [[ -n "$mod" ]] && _prompt_set_module_disabled "$tmp" "$mod"
   done
+  mv "$tmp" "$outfile"
 }
 
+# $1 = file, $2 = theme (validated by callers). awk, not sed -i: BSD/GNU portable.
 _prompt_set_palette() {
-  sed -i '' "s/^palette = .*/palette = \"$2\"/" "$1"
+  local tmp="$1.palette.$$"
+  awk -v t="$2" '!done && /^palette = / { print "palette = \"" t "\""; done = 1; next } { print }' "$1" > "$tmp" \
+    && mv "$tmp" "$1"
 }
 
 # Ensure [module] has disabled = true (mutate in-place; no duplicate tables).
@@ -210,6 +223,11 @@ _prompt_set_module_disabled() {
   ' "$file" > "$tmp" && mv "$tmp" "$file"
 }
 
+# Keep one previous config around (*.bak is gitignored).
+_prompt_backup() {
+  [[ -f "$1" ]] && cp "$1" "$1.bak"
+}
+
 _prompt_current_theme() {
   local config="$(_prompt_config_path)" theme="catppuccin_mocha" detected
   if [[ -f "$config" ]]; then
@@ -221,11 +239,13 @@ _prompt_current_theme() {
 
 _prompt_theme_exists() {
   # $1 = theme, $2 = config file
-  [[ -n "$(sed -n "/^\[palettes\.${1}\]/p" "$2")" ]]
+  grep -Fxq "[palettes.$1]" "$2"
 }
 
-# Modules in the option catalog that were NOT selected → disabled list on stdout.
+# args: layout kept... — modules in the layout's option catalog NOT kept → stdout.
 _prompt_disabled_from_keep() {
+  local layout="$1"
+  shift
   local -a keep=("$@")
   local name desc selected k
   while IFS=$'\t' read -r name desc; do
@@ -235,7 +255,7 @@ _prompt_disabled_from_keep() {
       [[ "$k" == "$name" ]] && { selected=1; break; }
     done
     (( selected )) || printf '%s\n' "$name"
-  done < <(_prompt_option_catalog)
+  done < <(_prompt_option_catalog "$layout")
 }
 
 _prompt_preview() {
@@ -251,6 +271,10 @@ _prompt_preview() {
   echo ""
   echo "── Preview ($layout · $theme${disabled:+ · off: ${disabled[*]}}) ──"
   TERM=xterm-256color STARSHIP_CONFIG="$tmp" starship prompt
+  # slanted/lean keep the right side separate; framed inlines it above.
+  if grep -q '^right_format' "$tmp"; then
+    echo "  right: $(TERM=xterm-256color STARSHIP_CONFIG="$tmp" starship prompt --right)"
+  fi
   echo ""
   echo "──────────────────────────────"
   rm -f "$tmp"
@@ -273,6 +297,7 @@ set-prompt() {
 
   theme="${theme:-$(_prompt_current_theme)}"
 
+  _prompt_backup "$config"
   if ! prompt_assemble "$layout" "$theme" "$config"; then
     _prompt_err "Usage: set-prompt [layout] [theme]"
     _prompt_err "Layouts: $(_prompt_usage_layouts)"
@@ -303,6 +328,7 @@ set-theme() {
     return 1
   fi
 
+  _prompt_backup "$config"
   _prompt_set_palette "$config" "$theme"
   printf '🎨 Starship color theme switched to: \033[1;35m%s\033[0m\n' "$theme"
 }
@@ -325,7 +351,7 @@ configure-prompt() {
 
   keep=()
   local selected_lines fzf_status
-  selected_lines=$(_prompt_option_catalog | fzf \
+  selected_lines=$(_prompt_option_catalog "$layout" | fzf \
     --prompt="3/3 Modules (Tab to toggle, Enter to confirm) ❯ " \
     --delimiter=$'\t' --with-nth=1,2 \
     --multi --height=40% --reverse \
@@ -336,7 +362,7 @@ configure-prompt() {
   fi
   keep=(${(@f)$(printf '%s\n' "$selected_lines" | awk -F'\t' 'NF { print $1 }')})
 
-  disabled=(${(@f)$(_prompt_disabled_from_keep "${keep[@]}")})
+  disabled=(${(@f)$(_prompt_disabled_from_keep "$layout" "${keep[@]}")})
 
   _prompt_preview "$layout" "$theme" "${disabled[@]}" || return 1
   if (( ${#disabled[@]} )); then
@@ -350,6 +376,7 @@ configure-prompt() {
     | _prompt_fzf_pick "Apply this config? ❯ " --with-nth=1,2 --height=20%) || true
   [[ "$confirm" == "yes" ]] || { echo "Cancelled."; return 0; }
 
+  _prompt_backup "$config"
   prompt_assemble "$layout" "$theme" "$config" "${disabled[@]}"
   _prompt_ok "✨ Applied:" "$layout" "$theme"
   (( ${#disabled[@]} )) && echo "   Off: ${disabled[*]}"

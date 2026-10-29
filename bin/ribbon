@@ -4,9 +4,14 @@
 #   ribbon git_ok|git_err|dir_ok|dir_err  → exit 0 if that segment should show
 #   ribbon status                        → print effective exit code
 #
+#   ribbon env                           → shell code: export/unset the RIBBON_* flags
+#                                          that drive the right-ribbon env_var caps
+#   ribbon gen_rail|gen_toml             → assemble-time generators (shell/prompt.zsh)
+#
 # Requires STARSHIP_CMD_STATUS and STARSHIP_PROMPT_PIPE_STATUS (scalar copy of
 # the zsh array STARSHIP_PIPE_STATUS) exported from the shell.
 
+# shellcheck disable=SC2016,SC2035,SC2086  # intentional: literal ${...} output, globs, word-splitting
 set -eu
 
 cmd_status="${STARSHIP_CMD_STATUS:-0}"
@@ -40,9 +45,27 @@ has_glob() {
 
 config="${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
 
+# Sections of $config that contain `disabled = true`, one per line.
+disabled_mods=$(awk '
+  /^\[/ { sec = $0; gsub(/[][]/, "", sec) }
+  /^disabled[ \t]*=[ \t]*true/ { print sec }
+' "$config" 2>/dev/null || true)
+
 is_module_disabled() {
-  [ -f "$config" ] || return 1
-  grep -A2 "^\[$1\]" "$config" 2>/dev/null | grep -q "disabled[[:space:]]*=[[:space:]]*true"
+  case "
+$disabled_mods
+" in *"
+$1
+"*) return 0 ;; esac
+  return 1
+}
+
+# $1 = indicator id; looks up its Starship module name in INDICATORS.
+mod_disabled() {
+  for item in $INDICATORS; do
+    [ "${item%%:*}" = "$1" ] && is_module_disabled "${item#*:}" && return 0
+  done
+  return 1
 }
 
 has_rust()   { [ -f Cargo.toml ] || [ -f Cargo.lock ] || has_glob *.rs; }
@@ -64,10 +87,11 @@ has_pkg()    {
   return 1
 }
 has_docker() { [ -f Dockerfile ] || [ -f docker-compose.yml ] || [ -f docker-compose.yaml ] || [ -f Containerfile ]; }
-has_azure()  { [ -n "${AZURE_CONFIG_DIR:-}" ] || [ -n "${ARM_SUBSCRIPTION_ID:-}" ]; }
+has_azure()  { [ -f "${AZURE_CONFIG_DIR:-$HOME/.azure}/azureProfile.json" ]; }
 has_time()   { return 0; }
 
 mod_active() {
+  mod_disabled "$1" && return 1
   case "$1" in
     rust)   has_rust ;;
     deno)   has_deno ;;
@@ -87,42 +111,41 @@ mod_active() {
 INDICATORS="rust:rust deno:deno bun:bun node:nodejs dotnet:dotnet go:golang py:python pkg:package docker:docker_context azure:azure time:time"
 ORDER="rust deno bun node dotnet go py pkg docker azure time"
 
-first_indicator() {
+# Flags for the env_var caps: START_<id> on the first active indicator,
+# <from>_<to> on each adjacent pair of active ones. One process per prompt.
+gen_env() {
+  on=" "
+  prev=""
   for m in $ORDER; do
-    if mod_active "$m"; then
-      printf '%s' "$m"
-      return 0
-    fi
+    mod_active "$m" || continue
+    if [ -z "$prev" ]; then on="${on}RIBBON_START_${m} "; else on="${on}RIBBON_${prev}_${m} "; fi
+    prev="$m"
   done
-  printf 'time'
+  set -- $INDICATORS
+  for item in "$@"; do
+    id="${item%%:*}"
+    emit_flag "RIBBON_START_$id"
+  done
+  while [ $# -gt 0 ]; do
+    curr_id="${1%%:*}"
+    shift
+    for next in "$@"; do
+      emit_flag "RIBBON_${curr_id}_${next%%:*}"
+    done
+  done
 }
 
-has_trans() {
-  from="$1"
-  to="$2"
-  mod_active "$from" || return 1
-  mod_active "$to" || return 1
-  
-  in_range=0
-  for m in $ORDER; do
-    if [ "$m" = "$from" ]; then
-      in_range=1
-      continue
-    fi
-    if [ "$m" = "$to" ]; then
-      return 0
-    fi
-    if [ "$in_range" -eq 1 ] && mod_active "$m"; then
-      return 1
-    fi
-  done
-  return 1
+emit_flag() {
+  case "$on" in
+    *" $1 "*) printf 'export %s=1\n' "$1" ;;
+    *) printf 'unset %s\n' "$1" ;;
+  esac
 }
 
 gen_rail() {
   for item in $INDICATORS; do
     id="${item%%:*}"
-    printf '${custom.r_start_%s}\\\n' "$id"
+    printf '${env_var.r_start_%s}\\\n' "$id"
   done
   set -- $INDICATORS
   while [ $# -gt 0 ]; do
@@ -139,7 +162,7 @@ gen_rail() {
     fi
     for next in "$@"; do
       next_id="${next%%:*}"
-      printf '${custom.r_%s_%s}\\\n' "$curr_id" "$next_id"
+      printf '${env_var.r_%s_%s}\\\n' "$curr_id" "$next_id"
     done
   done
 }
@@ -148,7 +171,7 @@ gen_toml() {
   printf '# --- Generated Right Ribbon Transitions & Start Caps ---\n\n'
   for item in $INDICATORS; do
     id="${item%%:*}"
-    printf '[custom.r_start_%s]\nwhen = "$STARSHIP_PROMPT_HOME/bin/ribbon r_first %s"\nformat = "[](t_%s)"\n\n' "$id" "$id" "$id"
+    printf '[env_var.r_start_%s]\nvariable = "RIBBON_START_%s"\nformat = "[](t_%s)"\n\n' "$id" "$id" "$id"
   done
   set -- $INDICATORS
   while [ $# -gt 0 ]; do
@@ -157,7 +180,7 @@ gen_toml() {
     shift
     for next in "$@"; do
       next_id="${next%%:*}"
-      printf '[custom.r_%s_%s]\nwhen = "$STARSHIP_PROMPT_HOME/bin/ribbon has_trans %s %s"\nformat = "[](fg:t_%s bg:t_%s)"\n\n' "$curr_id" "$next_id" "$curr_id" "$next_id" "$curr_id" "$next_id"
+      printf '[env_var.r_%s_%s]\nvariable = "RIBBON_%s_%s"\nformat = "[](fg:t_%s bg:t_%s)"\n\n' "$curr_id" "$next_id" "$curr_id" "$next_id" "$curr_id" "$next_id"
     done
   done
 }
@@ -167,12 +190,11 @@ case "${1:-}" in
   git_err)   [ "$failed" -ne 0 ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1 ;;
   dir_ok)    [ "$failed" -eq 0 ] && ! git rev-parse --is-inside-work-tree >/dev/null 2>&1 ;;
   dir_err)   [ "$failed" -ne 0 ] && ! git rev-parse --is-inside-work-tree >/dev/null 2>&1 ;;
-  r_first)   [ "$(first_indicator)" = "${2:-}" ] ;;
-  has_trans) has_trans "${2:-}" "${3:-}" ;;
+  env)       gen_env ;;
   gen_rail)  gen_rail ;;
   gen_toml)  gen_toml ;;
   *)
-    echo "usage: ribbon git_ok|git_err|dir_ok|dir_err|status|r_first|has_trans|gen_rail|gen_toml" >&2
+    echo "usage: ribbon git_ok|git_err|dir_ok|dir_err|status|env|gen_rail|gen_toml" >&2
     exit 2
     ;;
 esac
