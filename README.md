@@ -8,6 +8,7 @@ Git-tracked Starship layouts, palettes, and shell helpers for this machine.
 starship-prompt/
 ├── bin/ribbon          # ribbon end-cap helper (POSIX sh: Unix)
 ├── bin/ribbon.cmd      # ribbon end-cap helper (cmd: Windows)
+├── fonts/              # MesloLGS NF fonts (Regular, Bold, Italic, Bold Italic)
 ├── presets/            # layout TOMLs + _shared.toml / _modules.toml / _ribbon.toml / _palettes.toml
 ├── shell/prompt.zsh    # zsh: set-prompt, set-theme, configure-prompt, assemble helpers
 ├── shell/prompt.bash   # bash: set-prompt, set-theme, configure-prompt, assemble helpers
