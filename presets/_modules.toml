@@ -6,6 +6,7 @@ style = "bg:t_os fg:t_os_fg bold"
 format = "[ $symbol ]($style)"
 
 [os.symbols]
+Windows = "󰍲"
 Macos = ""
 Ubuntu = ""
 Arch = ""

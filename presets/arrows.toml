@@ -32,6 +32,13 @@ $time"""
 style = "bg:t_os fg:t_os_fg bold"
 format = "[ $symbol ]($style)[](fg:t_os) "
 
+[os.symbols]
+Windows = "󰍲"
+Macos = ""
+Ubuntu = ""
+Arch = ""
+Linux = "󰌽"
+
 [directory]
 style = "bg:t_dir fg:t_dir_fg bold"
 format = "[ 󰉋 $path ]($style)[](fg:t_dir) "
