@@ -43,14 +43,6 @@ has_glob() {
   return 1
 }
 
-config="${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
-
-# Sections of $config that contain `disabled = true`, one per line.
-disabled_mods=$(awk '
-  /^\[/ { sec = $0; gsub(/[][]/, "", sec) }
-  /^disabled[ \t]*=[ \t]*true/ { print sec }
-' "$config" 2>/dev/null || true)
-
 is_module_disabled() {
   case "
 $disabled_mods
@@ -114,6 +106,12 @@ ORDER="rust deno bun node dotnet go py pkg docker azure time"
 # Flags for the env_var caps: START_<id> on the first active indicator,
 # <from>_<to> on each adjacent pair of active ones. One process per prompt.
 gen_env() {
+  config="${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
+  # Sections of $config that contain `disabled = true`, one per line. Only env reads them.
+  disabled_mods=$(awk '
+    /^\[/ { sec = $0; gsub(/[][]/, "", sec) }
+    /^disabled[ \t]*=[ \t]*true/ { print sec }
+  ' "$config" 2>/dev/null || true)
   on=" "
   prev=""
   for m in $ORDER; do
