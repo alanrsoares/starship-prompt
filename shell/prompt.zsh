@@ -4,6 +4,8 @@
 typeset -g STARSHIP_PROMPT_HOME="${${(%):-%x}:A:h:h}"
 [[ -d "$STARSHIP_PROMPT_HOME/presets" ]] || STARSHIP_PROMPT_HOME="${HOME}/dev/starship-prompt"
 export STARSHIP_PROMPT_HOME
+# Presets call bare `ribbon` (shared with bash/PowerShell).
+[[ ":$PATH:" != *":$STARSHIP_PROMPT_HOME/bin:"* ]] && export PATH="$STARSHIP_PROMPT_HOME/bin:$PATH"
 
 # Starship sets STARSHIP_CMD_STATUS in precmd but does not export it.
 # STARSHIP_PIPE_STATUS is a zsh array — export a scalar copy for bin/ribbon.
