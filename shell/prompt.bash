@@ -85,11 +85,12 @@ prompt_assemble() {
     local rail gen_toml
     rail=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_rail)
     gen_toml=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_toml)
-    sed -i "s/__RIGHT_RIBBON__/$rail/g" "$tmp" 2>/dev/null || {
-      # Fallback for BSD/macOS sed or multi-line replacement
-      awk -v r="$rail" '{gsub(/__RIGHT_RIBBON__/, r)}1' "$tmp" > "$tmp.r" && mv "$tmp.r" "$tmp"
-    }
-    printf '\n\n%s\n' "$gen_toml" >> "$tmp"
+    # Pure-bash substitution: the rail is multi-line and ends each line with a
+    # literal `\`. sed/awk would eat those backslashes (and break the ribbon).
+    local assembled
+    assembled=$(cat "$tmp")
+    assembled="${assembled//__RIGHT_RIBBON__/"$rail"}"
+    printf '%s\n\n%s\n' "$assembled" "$gen_toml" > "$tmp"
   fi
 
   sed -i "s/^palette = .*/palette = \"$theme\"/" "$tmp"
