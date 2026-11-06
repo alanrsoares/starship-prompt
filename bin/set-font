@@ -1,0 +1,153 @@
+#!/bin/sh
+# Install a bundled Nerd Font (v3, non-Mono) and point Ghostty at it.
+# Usage:
+#   set-font            → fzf picker
+#   set-font <id>       → install fonts/<id>/* and set Ghostty font-family
+#   set-font --list     → print the catalog (id<TAB>family<TAB>description)
+#
+# Overrides (tests, unusual setups):
+#   STARSHIP_FONT_DIR        install directory (default: per-user font dir for the OS)
+#   STARSHIP_GHOSTTY_CONFIG  Ghostty config file to edit (default: auto-detect)
+#
+# Non-Mono variants on purpose: their icons keep the Apple/Windows/Linux OS
+# glyphs at the same height. Mono variants make the Apple logo ~20% taller.
+
+set -eu
+
+home="${STARSHIP_PROMPT_HOME:-$(cd "$(dirname "$0")/.." && pwd)}"
+catalog="$home/fonts/fonts.tsv"
+begin_mark='# >>> starship-prompt set-font >>>'
+end_mark='# <<< starship-prompt set-font <<<'
+
+err() { printf '%s\n' "$*" >&2; }
+
+usage() {
+  err "usage: set-font [$(cut -f1 "$catalog" | paste -sd'|' -)|--list]"
+}
+
+family_of() {
+  awk -F'\t' -v id="$1" '$1 == id { print $2; exit }' "$catalog"
+}
+
+font_dir() {
+  if [ -n "${STARSHIP_FONT_DIR:-}" ]; then
+    printf '%s' "$STARSHIP_FONT_DIR"
+    return 0
+  fi
+  case "$(uname -s)" in
+    Darwin) printf '%s' "$HOME/Library/Fonts" ;;
+    Linux | *BSD) printf '%s' "${XDG_DATA_HOME:-$HOME/.local/share}/fonts" ;;
+    MINGW* | MSYS* | CYGWIN*)
+      err "On Windows, run set-font from PowerShell (shell/prompt.ps1) to register the fonts."
+      return 1
+      ;;
+    *)
+      err "Unsupported OS: $(uname -s). Set STARSHIP_FONT_DIR."
+      return 1
+      ;;
+  esac
+}
+
+install_fonts() {
+  src="$home/fonts/$1"
+  dest="$(font_dir)"
+  mkdir -p "$dest"
+  n=0
+  for f in "$src"/*.ttf "$src"/*.otf; do
+    [ -f "$f" ] || continue
+    target="$dest/$(basename "$f")"
+    cmp -s "$f" "$target" 2>/dev/null || cp "$f" "$target"
+    n=$((n + 1))
+  done
+  [ "$n" -gt 0 ] || { err "No font files in $src"; return 1; }
+  if [ -z "${STARSHIP_FONT_DIR:-}" ] && [ "$(uname -s)" != Darwin ] && command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f "$dest" >/dev/null 2>&1 || true
+  fi
+  printf '%s' "$dest"
+}
+
+# Ghostty loads $XDG_CONFIG_HOME/ghostty first, then (macOS) Application Support.
+# Edit the last existing file so our value wins. None found but Ghostty present →
+# create the XDG `config` (read by every Ghostty version).
+ghostty_config() {
+  if [ -n "${STARSHIP_GHOSTTY_CONFIG:-}" ]; then
+    printf '%s' "$STARSHIP_GHOSTTY_CONFIG"
+    return 0
+  fi
+  xdg="${XDG_CONFIG_HOME:-$HOME/.config}/ghostty"
+  mac="$HOME/Library/Application Support/com.mitchellh.ghostty"
+  found=""
+  for f in "$xdg/config" "$xdg/config.ghostty" "$mac/config" "$mac/config.ghostty"; do
+    [ -f "$f" ] && found="$f"
+  done
+  if [ -z "$found" ]; then
+    if command -v ghostty >/dev/null 2>&1 || [ -d /Applications/Ghostty.app ]; then
+      found="$xdg/config"
+    else
+      return 1
+    fi
+  fi
+  printf '%s' "$found"
+}
+
+# Replace our managed block (and any bare font-family lines) in $1 with $2.
+# `font-family = ""` first clears values set by earlier-loaded config files.
+set_ghostty_font() {
+  file="$1" family="$2"
+  mkdir -p "$(dirname "$file")"
+  tmp="$file.tmp.$$"
+  if [ -f "$file" ]; then
+    cp "$file" "$file.bak"
+    awk -v b="$begin_mark" -v e="$end_mark" '
+      $0 == b { skip = 1; next }
+      $0 == e { skip = 0; next }
+      skip { next }
+      /^[ \t]*font-family[ \t]*=/ { next }
+      { print }
+    ' "$file" > "$tmp"
+  else
+    : > "$tmp"
+  fi
+  # Keep one newline between existing content and our block.
+  if [ -s "$tmp" ] && [ -n "$(tail -c1 "$tmp")" ]; then printf '\n' >> "$tmp"; fi
+  printf '%s\nfont-family = ""\nfont-family = "%s"\n%s\n' "$begin_mark" "$family" "$end_mark" >> "$tmp"
+  mv "$tmp" "$file"
+}
+
+pick() {
+  command -v fzf >/dev/null 2>&1 || {
+    err "fzf is required for interactive selection"
+    usage
+    return 1
+  }
+  fzf --prompt="Select Font ❯ " --delimiter='	' --with-nth=1,3 --height=40% --reverse < "$catalog" \
+    | cut -f1
+}
+
+id="${1:-}"
+case "$id" in
+  --list) cat "$catalog"; exit 0 ;;
+  -h | --help) usage; exit 0 ;;
+  "")
+    id="$(pick)" || exit 1
+    [ -n "$id" ] || { echo "Cancelled."; exit 0; }
+    ;;
+esac
+
+family="$(family_of "$id")"
+if [ -z "$family" ] || [ ! -d "$home/fonts/$id" ]; then
+  err "Unknown font: $id"
+  usage
+  exit 1
+fi
+
+dest="$(install_fonts "$id")"
+printf '🔤 Installed \033[1;36m%s\033[0m → %s\n' "$family" "$dest"
+
+if cfg="$(ghostty_config)"; then
+  set_ghostty_font "$cfg" "$family"
+  printf '   Ghostty font-family set in %s\n' "$cfg"
+  printf '   Reload Ghostty (⌘⇧, / ctrl+shift+,) or open a new window.\n'
+else
+  printf '   Set your terminal font to: \033[1m%s\033[0m\n' "$family"
+fi
