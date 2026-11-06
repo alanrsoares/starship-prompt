@@ -152,6 +152,8 @@ function prompt_assemble {
 
     $tmp = "$OutFile.tmp.$PID"
     [System.IO.File]::WriteAllText($tmp, $assembled, [System.Text.UTF8Encoding]::new($false))
+    $sh = if (Get-Command sh -ErrorAction SilentlyContinue) { "sh" } else { "bash" }
+    & $sh "$env:STARSHIP_PROMPT_HOME/bin/set-icon" --apply $tmp
     Move-Item -Path $tmp -Destination $OutFile -Force
     return $true
 }
@@ -315,6 +317,35 @@ function Set-StarshipFont {
     Write-Host "     Set your terminal font to: $family (restart the terminal to see it)"
 }
 
+function Set-StarshipIcon {
+    <#
+    .SYNOPSIS
+        Pick the OS badge icon (delegates to bin/set-icon).
+    .EXAMPLE
+        set-icon arch
+        set-icon auto
+        set-icon
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Position = 0)]
+        [string]$Icon
+    )
+    $sh = if (Get-Command sh -ErrorAction SilentlyContinue) { "sh" } else { "bash" }
+    # Same config path as this shell ($HOME in sh can differ on Windows).
+    $prevConfig = $env:STARSHIP_CONFIG
+    $prevEncoding = [Console]::OutputEncoding
+    try {
+        $env:STARSHIP_CONFIG = _prompt_config_path
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+        if ($Icon) { & $sh "$env:STARSHIP_PROMPT_HOME/bin/set-icon" $Icon }
+        else { & $sh "$env:STARSHIP_PROMPT_HOME/bin/set-icon" }
+    } finally {
+        $env:STARSHIP_CONFIG = $prevConfig
+        [Console]::OutputEncoding = $prevEncoding
+    }
+}
+
 # --- Transient prompt (idea from powerlevel10k) -------------------------------
 # Same state file as shell/prompt.zsh. Starship's PowerShell hook can only
 # replace the prompt text, so 'same-dir' acts like 'always' here.
@@ -476,4 +507,5 @@ Set-Alias -Name set-prompt -Value Set-StarshipPrompt -Option AllScope -ErrorActi
 Set-Alias -Name set-theme -Value Set-StarshipTheme -Option AllScope -ErrorAction SilentlyContinue
 Set-Alias -Name set-palette -Value Set-StarshipTheme -Option AllScope -ErrorAction SilentlyContinue
 Set-Alias -Name set-font -Value Set-StarshipFont -Option AllScope -ErrorAction SilentlyContinue
+Set-Alias -Name set-icon -Value Set-StarshipIcon -Option AllScope -ErrorAction SilentlyContinue
 Set-Alias -Name set-transient -Value Set-StarshipTransient -Option AllScope -ErrorAction SilentlyContinue

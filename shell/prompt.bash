@@ -113,6 +113,8 @@ prompt_assemble() {
     fi
   done
 
+  "$STARSHIP_PROMPT_HOME/bin/set-icon" --apply "$tmp"
+
   mkdir -p "$(dirname "$outfile")"
   mv "$tmp" "$outfile"
 }

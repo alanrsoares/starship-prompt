@@ -80,6 +80,34 @@ for f in _modules pills arrows; do
   ok "$f NixOS is nf-linux-nixos"         grep -qx $'NixOS = ""' $ROOT/presets/$f.toml
 done
 
+# --- set-icon: catalog from [os.symbols], state file, [os] format edit
+si() { STARSHIP_CONFIG=$T/i.toml XDG_CONFIG_HOME=$T/ixdg "$ROOT/bin/set-icon" "$@"; }
+glyph() { "$ROOT/bin/set-icon" --list | awk -F'\t' -v n="$1" '$1 == n { print $2 }'; }
+badge() { grep -qF "[ $1 ](\$style)" $T/i.toml; } # badge GLYPH|'$symbol'
+arch=$(glyph Arch) nixos=$(glyph NixOS)
+ok "icon catalog has Arch glyph"       test -n "$arch"
+ok "icon catalog has all symbols"      test "$("$ROOT/bin/set-icon" --list | wc -l)" -eq "$(sed -n '/^\[os.symbols\]/,/^$/p' $ROOT/presets/_modules.toml | grep -c ' = ')"
+no "unknown icon rejected"             si nosuchos
+for l in slanted pills arrows; do
+  rm -rf $T/ixdg
+  XDG_CONFIG_HOME=$T/ixdg prompt_assemble $l nord $T/i.toml
+  ok "$l starts with \$symbol"         badge '$symbol'
+  ok "$l set-icon arch (any case)"     si arch
+  ok "$l state file has Arch"          grep -qx Arch $T/ixdg/starship-prompt/icon
+  ok "$l format has arch glyph"        badge "$arch"
+  ok "$l switch icon"                  si NixOS
+  ok "$l format has nixos glyph"       badge "$nixos"
+  XDG_CONFIG_HOME=$T/ixdg prompt_assemble $l nord $T/i.toml
+  ok "$l assemble keeps icon"          badge "$nixos"
+  ok "$l set-icon auto"                si auto
+  ok "$l auto restores \$symbol"       badge '$symbol'
+done
+XDG_CONFIG_HOME=$T/ixdg prompt_assemble lean nord $T/i.toml
+ok "lean (no badge) still saves icon"  si Debian
+si Arch >/dev/null
+ok "bash assemble applies icon"        env XDG_CONFIG_HOME=$T/ixdg bash -c "source $ROOT/shell/prompt.bash && prompt_assemble pills nord $T/ib.toml"
+ok "bash config has arch glyph"        grep -qF "[ $arch ](\$style)" $T/ib.toml
+
 # --- transient prompt: mode logic + set-transient state file
 ok "always collapses"                  _prompt_transient_collapse always /a /b
 ok "same-dir collapses in same dir"    _prompt_transient_collapse same-dir /a /a

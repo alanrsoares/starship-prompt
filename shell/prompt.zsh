@@ -254,6 +254,7 @@ prompt_assemble() {
   for mod in "${disabled[@]}"; do
     [[ -n "$mod" ]] && _prompt_set_module_disabled "$tmp" "$mod"
   done
+  "$STARSHIP_PROMPT_HOME/bin/set-icon" --apply "$tmp"
   mv "$tmp" "$outfile"
 }
 

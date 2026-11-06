@@ -9,6 +9,7 @@ starship-prompt/
 ├── bin/ribbon          # ribbon end-cap helper (POSIX sh: Unix)
 ├── bin/ribbon.cmd      # ribbon end-cap helper (cmd: Windows)
 ├── bin/set-font        # install a bundled Nerd Font + set Ghostty font-family (POSIX sh)
+├── bin/set-icon        # pick the OS badge icon from [os.symbols] (POSIX sh)
 ├── fonts/              # Nerd Fonts v3 (non-Mono), one dir per font + fonts.tsv catalog
 ├── presets/            # layout TOMLs + _shared.toml / _modules.toml / _ribbon.toml / _profiles.toml / _palettes.toml
 ├── shell/prompt.zsh    # zsh: set-prompt, set-theme, set-transient, configure-prompt, assemble helpers
@@ -76,6 +77,11 @@ set-font                            # fzf font picker
 set-font geist                      # install GeistMono Nerd Font + point Ghostty at it
 set-font --list
 
+set-icon                            # fzf OS icon picker
+set-icon arch                       # always show the Arch logo (names are case-insensitive)
+set-icon auto                       # back to the logo of the detected OS
+set-icon --list
+
 set-transient                       # fzf picker: off | same-dir | always
 set-transient same-dir
 ```
@@ -103,6 +109,8 @@ Shells: zsh supports all modes (a `zle-line-finish` hook). PowerShell uses Stars
 ## OS symbols
 
 `[os.symbols]` sets Nerd Font logos for about 30 systems (Debian, Fedora, NixOS, Alpine, Mint, Manjaro, …). Without them, Starship uses emoji. Starship rejects an unknown key and then drops the OS badge, so the test matrix checks for warnings.
+
+`set-icon` shows one of these logos on every system. It puts the glyph in place of `$symbol` in the `[os]` format. `set-icon auto` puts `$symbol` back. The choice goes to `${XDG_CONFIG_HOME:-~/.config}/starship-prompt/icon`, and `set-prompt` / `configure-prompt` apply it again. The `lean` layout has no OS badge, so the icon shows only after you change to a different layout.
 
 ## Fonts
 

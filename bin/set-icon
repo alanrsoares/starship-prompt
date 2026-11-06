@@ -1,0 +1,118 @@
+#!/bin/sh
+# Pick the OS badge icon, from the Nerd Font logos in presets/_modules.toml [os.symbols].
+# Usage:
+#   set-icon             → fzf picker
+#   set-icon <name>      → always show that logo (e.g. Arch, nixos — case-insensitive)
+#   set-icon auto        → show the logo of the detected OS (default)
+#   set-icon --list      → print the catalog (name<TAB>glyph)
+#   set-icon --apply F   → write the saved icon into config file F (used by prompt_assemble)
+#
+# The choice is saved to ${XDG_CONFIG_HOME:-~/.config}/starship-prompt/icon, so
+# set-prompt / configure-prompt keep it. The [os] format gets the literal glyph
+# in place of $symbol; `auto` puts $symbol back.
+
+set -eu
+
+home="${STARSHIP_PROMPT_HOME:-$(cd "$(dirname "$0")/.." && pwd)}"
+symbols="$home/presets/_modules.toml"
+state="${XDG_CONFIG_HOME:-$HOME/.config}/starship-prompt/icon"
+config="${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
+
+err() { printf '%s\n' "$*" >&2; }
+
+# name<TAB>glyph, in preset order
+catalog() {
+  awk '
+    /^\[os\.symbols\]$/ { in_sec = 1; next }
+    /^\[/ { in_sec = 0 }
+    in_sec && /^[A-Za-z]+ = "/ {
+      name = $1; glyph = $0
+      sub(/^[^"]*"/, "", glyph); sub(/".*$/, "", glyph)
+      printf "%s\t%s\n", name, glyph
+    }
+  ' "$symbols"
+}
+
+usage() {
+  err "usage: set-icon [auto|<name>|--list]"
+  err "names: $(catalog | cut -f1 | paste -sd' ' -)"
+}
+
+# $1 = name (any case) → canonical name<TAB>glyph, or nothing
+lookup() {
+  catalog | awk -F'\t' -v n="$1" 'tolower($1) == tolower(n) { print; exit }'
+}
+
+# $1 = file, $2 = glyph or "$symbol". Rewrites the `[ … ]($style)` part of the
+# [os] format line, so it works for every layout and can be undone.
+apply_to() {
+  file="$1" sym="$2" tmp="$1.icon.$$"
+  awk -v sym="$sym" '
+    /^\[os\]$/ { in_sec = 1; print; next }
+    /^\[/ { in_sec = 0 }
+    in_sec && /^format = / {
+      i = index($0, "[ "); j = index($0, " ]($style)")
+      if (i && j > i) $0 = substr($0, 1, i + 1) sym substr($0, j)
+    }
+    { print }
+  ' "$file" > "$tmp" && mv "$tmp" "$file"
+}
+
+saved_glyph() {
+  [ -r "$state" ] || return 1
+  name="$(head -n1 "$state")"
+  [ -n "$name" ] && [ "$name" != auto ] || return 1
+  lookup "$name" | cut -f2
+}
+
+pick() {
+  command -v fzf >/dev/null 2>&1 || {
+    err "fzf is required for interactive selection"
+    usage
+    return 1
+  }
+  { printf 'auto\t \tLogo of the detected OS\n'; catalog; } \
+    | fzf --prompt="Select OS Icon ❯ " --delimiter='	' --with-nth=2,1,3 --height=40% --reverse \
+    | cut -f1
+}
+
+arg="${1:-}"
+case "$arg" in
+  --list) catalog; exit 0 ;;
+  -h | --help) usage; exit 0 ;;
+  --apply)
+    [ -n "${2:-}" ] && [ -f "$2" ] || { err "set-icon --apply: file required"; exit 1; }
+    glyph="$(saved_glyph)" || exit 0 # nothing saved → keep $symbol
+    [ -n "$glyph" ] && apply_to "$2" "$glyph"
+    exit 0
+    ;;
+  "")
+    arg="$(pick)" || exit 1
+    [ -n "$arg" ] || { echo "Cancelled."; exit 0; }
+    ;;
+esac
+
+if [ "$arg" = auto ]; then
+  name=auto glyph='$symbol'
+else
+  entry="$(lookup "$arg")"
+  [ -n "$entry" ] || { err "Unknown icon: $arg"; usage; exit 1; }
+  name="$(printf '%s' "$entry" | cut -f1)"
+  glyph="$(printf '%s' "$entry" | cut -f2)"
+fi
+
+mkdir -p "$(dirname "$state")"
+printf '%s\n' "$name" > "$state"
+
+if [ "$name" = auto ]; then
+  printf '🖥  OS icon: \033[1;36mauto\033[0m (detected OS)\n'
+else
+  printf '🖥  OS icon: \033[1;36m%s\033[0m %s\n' "$name" "$glyph"
+fi
+
+if [ -f "$config" ] && grep -qx '\[os\]' "$config"; then
+  cp "$config" "$config.bak"
+  apply_to "$config" "$glyph"
+else
+  printf '   The current layout has no OS badge. set-prompt keeps this choice.\n'
+fi
