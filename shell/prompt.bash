@@ -28,6 +28,13 @@ _prompt_presets() {
   printf '%s' "$STARSHIP_PROMPT_HOME/presets"
 }
 
+# $1 = file, $2 = theme. awk + mv, not `sed -i`: BSD sed (macOS) needs a suffix arg.
+_prompt_set_palette() {
+  local tmp="$1.palette.$$"
+  awk -v t="$2" '!done && /^palette = / { print "palette = \"" t "\""; done = 1; next } { print }' "$1" > "$tmp" \
+    && mv "$tmp" "$1"
+}
+
 _prompt_layout_catalog() {
   printf '%s\n' \
     'slanted	Seamless Powerline Ribbon' \
@@ -70,7 +77,7 @@ prompt_assemble() {
   if [ "$layout" = "slanted" ] || [ "$layout" = "framed" ]; then
     parts+=("$preset_dir/_modules.toml" "$preset_dir/_ribbon.toml")
   fi
-  parts+=("$preset_dir/_palettes.toml")
+  parts+=("$preset_dir/_profiles.toml" "$preset_dir/_palettes.toml")
 
   local tmp="${outfile}.tmp.$$"
   local first=1
@@ -93,7 +100,7 @@ prompt_assemble() {
     printf '%s\n\n%s\n' "$assembled" "$gen_toml" > "$tmp"
   fi
 
-  sed -i "s/^palette = .*/palette = \"$theme\"/" "$tmp"
+  _prompt_set_palette "$tmp" "$theme"
 
   for mod in "$@"; do
     if [ -n "$mod" ]; then
@@ -149,7 +156,7 @@ set-theme() {
   fi
 
   [ -f "$config" ] && cp "$config" "$config.bak"
-  sed -i "s/^palette = .*/palette = \"$theme\"/" "$config"
+  _prompt_set_palette "$config" "$theme" || return 1
   printf '🎨 Starship color theme switched to: %s\n' "$theme"
 }
 alias set-palette="set-theme"

@@ -113,6 +113,7 @@ function prompt_assemble {
         $parts += $ribbonText
     }
 
+    $parts += [System.IO.File]::ReadAllText("$presetDir/_profiles.toml", [System.Text.Encoding]::UTF8)
     $parts += $palettesText
     $assembled = $parts -join "`n`n"
 
@@ -248,6 +249,156 @@ function Set-StarshipTheme {
     Write-Host "[ok] Starship color theme switched to: $Theme" -ForegroundColor Magenta
 }
 
+function _prompt_font_catalog {
+    # id<TAB>family<TAB>description, shared with bin/set-font
+    Get-Content -Path "$env:STARSHIP_PROMPT_HOME/fonts/fonts.tsv" -Encoding UTF8 |
+        Where-Object { $_.Trim() }
+}
+
+function Set-StarshipFont {
+    <#
+    .SYNOPSIS
+        Install a bundled Nerd Font. On Windows, register it for the user.
+        On macOS/Linux, delegate to bin/set-font (which also sets Ghostty font-family).
+    .EXAMPLE
+        set-font geist
+        set-font
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Position = 0)]
+        [string]$Font
+    )
+
+    $onWindows = $env:OS -eq 'Windows_NT'
+    if (-not $onWindows) {
+        $sh = if (Get-Command sh -ErrorAction SilentlyContinue) { "sh" } else { "bash" }
+        if ($Font) { & $sh "$env:STARSHIP_PROMPT_HOME/bin/set-font" $Font }
+        else { & $sh "$env:STARSHIP_PROMPT_HOME/bin/set-font" }
+        return
+    }
+
+    $catalog = _prompt_font_catalog
+    if (-not $Font) {
+        if (-not (Get-Command fzf -ErrorAction SilentlyContinue)) {
+            Write-Error "fzf is required for interactive selection"
+            return
+        }
+        $picked = $catalog | fzf --prompt="Select Font > " --delimiter="`t" --with-nth=1,3
+        if (-not $picked) { Write-Host "Cancelled."; return }
+        $Font = ($picked -split "`t")[0].Trim()
+    }
+
+    $entry = $catalog | Where-Object { ($_ -split "`t")[0] -eq $Font } | Select-Object -First 1
+    $srcDir = "$env:STARSHIP_PROMPT_HOME/fonts/$Font"
+    if (-not $entry -or -not (Test-Path $srcDir)) {
+        $ids = ($catalog | ForEach-Object { ($_ -split "`t")[0] }) -join '|'
+        Write-Error "Unknown font: $Font (fonts: $ids)"
+        return
+    }
+    $family = ($entry -split "`t")[1]
+
+    # Per-user install (no admin): copy + register under HKCU.
+    $dest = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
+    $regPath = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
+    New-Item -ItemType Directory -Path $dest -Force | Out-Null
+    if (-not (Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }
+
+    Get-ChildItem -Path $srcDir -File | Where-Object { $_.Extension -in '.ttf', '.otf' } | ForEach-Object {
+        $target = Join-Path $dest $_.Name
+        Copy-Item $_.FullName $target -Force
+        $kind = if ($_.Extension -eq '.otf') { 'OpenType' } else { 'TrueType' }
+        Set-ItemProperty -Path $regPath -Name "$($_.BaseName) ($kind)" -Value $target
+    }
+
+    Write-Host "[ok] Installed $family -> $dest" -ForegroundColor Cyan
+    Write-Host "     Set your terminal font to: $family (restart the terminal to see it)"
+}
+
+# --- Transient prompt (idea from powerlevel10k) -------------------------------
+# Same state file as shell/prompt.zsh. Starship's PowerShell hook can only
+# replace the prompt text, so 'same-dir' acts like 'always' here.
+
+function _prompt_state_file {
+    $base = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME '.config' }
+    Join-Path (Join-Path $base 'starship-prompt') 'transient'
+}
+
+function _prompt_transient_mode {
+    $m = $env:STARSHIP_PROMPT_TRANSIENT
+    if (-not $m) {
+        $f = _prompt_state_file
+        if (Test-Path $f) { $m = "$(Get-Content -Path $f -TotalCount 1)".Trim() }
+    }
+    if ($m -in 'same-dir', 'always') { $m } else { 'off' }
+}
+
+if (-not (Test-Path function:Invoke-Starship-TransientFunction)) {
+    function global:Invoke-Starship-TransientFunction {
+        & starship module character
+    }
+}
+
+function _prompt_transient_apply {
+    if (-not (Get-Command Enable-TransientPrompt -ErrorAction SilentlyContinue)) { return }
+    if ((_prompt_transient_mode) -eq 'off') { Disable-TransientPrompt } else { Enable-TransientPrompt }
+}
+
+function Set-StarshipTransient {
+    <#
+    .SYNOPSIS
+        Collapse finished prompts to the character module: off | same-dir | always.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Position = 0)]
+        [string]$Mode
+    )
+    if (-not $Mode) {
+        if (-not (Get-Command fzf -ErrorAction SilentlyContinue)) {
+            Write-Error "fzf is required for interactive selection"
+            return
+        }
+        $picked = @("off`tKeep every prompt as drawn", "same-dir`tCollapse when the directory did not change", "always`tCollapse every finished prompt") |
+            fzf --prompt="Transient Prompt > " --delimiter="`t" --with-nth=1,2
+        if (-not $picked) { Write-Host "Cancelled."; return }
+        $Mode = ($picked -split "`t")[0].Trim()
+    }
+    if ($Mode -notin 'off', 'same-dir', 'always') {
+        Write-Error "Unknown mode: $Mode (off|same-dir|always)"
+        return
+    }
+    $f = _prompt_state_file
+    New-Item -ItemType Directory -Path (Split-Path -Parent $f) -Force | Out-Null
+    Set-Content -Path $f -Value $Mode -Encoding ASCII
+    if ($env:STARSHIP_PROMPT_TRANSIENT) { Write-Warning "STARSHIP_PROMPT_TRANSIENT=$env:STARSHIP_PROMPT_TRANSIENT overrides this." }
+    _prompt_transient_apply
+    Write-Host "[ok] Transient prompt: $Mode" -ForegroundColor Cyan
+}
+
+# At load, only enable: do not replace a user's own Enter key handler.
+if ((_prompt_transient_mode) -ne 'off') { _prompt_transient_apply }
+
+# Font check (idea from powerlevel10k's wizard). Returns $false to stop the wizard.
+function _prompt_font_check {
+    $glyphs = "$([char]0xE0B2)$([char]0xE0B0)  " +
+        (@(0xF0035, 0xF0372, 0xF033D | ForEach-Object { [char]::ConvertFromUtf32($_) }) -join '  ')
+    Write-Host "Font check:`n"
+    Write-Host "    --->  $glyphs  <---`n"
+    Write-Host "  You must see a diamond, then Apple, Windows and Linux logos."
+    $picked = @("yes`tYes, the glyphs look right", "font`tNo: install a Nerd Font (set-font)", "skip`tNo: continue anyway") |
+        fzf --prompt="Glyphs OK? > " --delimiter="`t" --with-nth=2 --height=20%
+    if (-not $picked) { Write-Host "Cancelled."; return $false }
+    switch (($picked -split "`t")[0].Trim()) {
+        'font' {
+            Set-StarshipFont
+            Write-Host "Set the terminal font, then run configure-prompt again."
+            return $false
+        }
+        default { return $true }
+    }
+}
+
 function configure-prompt {
     <#
     .SYNOPSIS
@@ -261,11 +412,13 @@ function configure-prompt {
     $config = _prompt_config_path
     Write-Host "Starship prompt wizard`n"
 
-    $pickedLayout = _prompt_layout_catalog | fzf --prompt="1/3 Layout > " --delimiter="`t" --with-nth=1,2
+    if (-not (_prompt_font_check)) { return }
+
+    $pickedLayout = _prompt_layout_catalog | fzf --prompt="1/4 Layout > " --delimiter="`t" --with-nth=1,2
     if (-not $pickedLayout) { Write-Host "Cancelled."; return }
     $layout = ($pickedLayout -split "`t")[0].Trim()
 
-    $pickedTheme = _prompt_theme_catalog | fzf --prompt="2/3 Theme > " --delimiter="`t" --with-nth=1,2
+    $pickedTheme = _prompt_theme_catalog | fzf --prompt="2/4 Theme > " --delimiter="`t" --with-nth=1,2
     if (-not $pickedTheme) { Write-Host "Cancelled."; return }
     $theme = ($pickedTheme -split "`t")[0].Trim()
 
@@ -276,7 +429,7 @@ function configure-prompt {
         "package`tPackage version"
     )
 
-    $pickedMods = $options | fzf --prompt="3/3 Modules (Tab to toggle, Enter to confirm) > " `
+    $pickedMods = $options | fzf --prompt="3/4 Modules (Tab to toggle, Enter to confirm) > " `
         --delimiter="`t" --with-nth=1,2 --multi
 
     $keep = if ($pickedMods) {
@@ -293,10 +446,16 @@ function configure-prompt {
         }
     }
 
+    $pickedTransient = @("off`tKeep every prompt as drawn", "always`tCollapse every finished prompt") |
+        fzf --prompt="4/4 Transient prompt > " --delimiter="`t" --with-nth=1,2
+    if (-not $pickedTransient) { Write-Host "Cancelled."; return }
+    $transient = ($pickedTransient -split "`t")[0].Trim()
+
     Write-Host "`nPreviewing configuration: $layout | $theme"
     if ($disabled) {
         Write-Host "Disabled modules: $($disabled -join ', ')"
     }
+    Write-Host "Transient prompt: $transient"
 
     $confirm = @("yes`tApply to $config", "no`tCancel") | fzf --prompt="Apply this config? > " --delimiter="`t" --with-nth=1,2
     if ($confirm -notmatch '^yes') {
@@ -310,8 +469,11 @@ function configure-prompt {
 
     prompt_assemble -Layout $layout -Theme $theme -OutFile $config -DisabledModules $disabled
     Write-Host "[ok] Applied: $layout | $theme" -ForegroundColor Cyan
+    Set-StarshipTransient -Mode $transient
 }
 
 Set-Alias -Name set-prompt -Value Set-StarshipPrompt -Option AllScope -ErrorAction SilentlyContinue
 Set-Alias -Name set-theme -Value Set-StarshipTheme -Option AllScope -ErrorAction SilentlyContinue
 Set-Alias -Name set-palette -Value Set-StarshipTheme -Option AllScope -ErrorAction SilentlyContinue
+Set-Alias -Name set-font -Value Set-StarshipFont -Option AllScope -ErrorAction SilentlyContinue
+Set-Alias -Name set-transient -Value Set-StarshipTransient -Option AllScope -ErrorAction SilentlyContinue

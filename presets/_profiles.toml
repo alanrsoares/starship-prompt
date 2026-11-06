@@ -1,0 +1,5 @@
+# Named prompts (appended after all layouts). `starship prompt --profile <name>`.
+# transient: drawn over a finished prompt by the zsh transient hook (set-transient).
+
+[profiles]
+transient = "$character"

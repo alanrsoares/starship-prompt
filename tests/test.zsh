@@ -45,6 +45,58 @@ ok "palette set"                       grep -qx 'palette = "nord"' $T/x.toml
 ok "disabled applied"                  grep -A1 '^\[package\]' $T/x.toml
 ok "no tmp files left"                 test -z "$(ls $T | grep '\.tmp\.')"
 
+# --- bash assemble: portable palette edit (BSD sed has no bare -i)
+ok "bash assemble sets palette"        bash -c "source $ROOT/shell/prompt.bash && prompt_assemble lean nord $T/b.toml && grep -qx 'palette = \"nord\"' $T/b.toml"
+ok "bash assemble has transient profile" grep -qx 'transient = "$character"' $T/b.toml
+
+# --- set-font: catalog, install, Ghostty config edit
+sf() { STARSHIP_FONT_DIR=$T/fonts STARSHIP_GHOSTTY_CONFIG=$T/ghostty/config "$ROOT/bin/set-font" "$@"; }
+for id in ${(f)"$(cut -f1 $ROOT/fonts/fonts.tsv)"}; do
+  ok "font $id has files"              test -n "$(ls $ROOT/fonts/$id/*.(ttf|otf)(N))"
+done
+no "unknown font rejected"             sf nosuchfont
+mkdir -p $T/ghostty; printf 'theme = nord\nfont-family = Iosevka\n# font-family = keep-comment\n' > $T/ghostty/config
+ok "set-font geist"                    sf geist
+ok "fonts copied"                      test -f $T/fonts/GeistMonoNerdFont-Regular.otf
+ok "ghostty family set"                grep -qx 'font-family = "GeistMono Nerd Font"' $T/ghostty/config
+ok "ghostty earlier values reset"      grep -qx 'font-family = ""' $T/ghostty/config
+no "old font-family removed"           grep -qx 'font-family = Iosevka' $T/ghostty/config
+ok "other settings kept"               grep -qx 'theme = nord' $T/ghostty/config
+ok "comments kept"                     grep -qx '# font-family = keep-comment' $T/ghostty/config
+ok "set-font hack"                     sf hack
+ok "switch replaces block"             test "$(grep -c '^font-family = "' $T/ghostty/config)" -eq 2
+ok "new family set"                    grep -qx 'font-family = "Hack Nerd Font"' $T/ghostty/config
+ok "ghostty backup kept"               test -f $T/ghostty/config.bak
+rm -rf $T/ghostty
+ok "creates missing ghostty config"    sf fira
+ok "new config has family"             grep -qx 'font-family = "FiraCode Nerd Font"' $T/ghostty/config
+
+# --- OS glyphs: Material Design apple matches Windows/Linux height in non-Mono NF v3
+ok "macOS glyph is nf-md-apple"        grep -qx $'Macos = "\U000f0035"' $ROOT/presets/_modules.toml
+
+# --- OS symbols: Nerd Font glyphs for common distros (Starship's defaults are emoji)
+for f in _modules pills arrows; do
+  ok "$f Debian is nf-linux-debian"       grep -qx $'Debian = ""' $ROOT/presets/$f.toml
+  ok "$f NixOS is nf-linux-nixos"         grep -qx $'NixOS = ""' $ROOT/presets/$f.toml
+done
+
+# --- transient prompt: mode logic + set-transient state file
+ok "always collapses"                  _prompt_transient_collapse always /a /b
+ok "same-dir collapses in same dir"    _prompt_transient_collapse same-dir /a /a
+no "same-dir keeps first prompt in dir" _prompt_transient_collapse same-dir /a /b
+no "off never collapses"               _prompt_transient_collapse off /a /a
+ok "assembled config has transient profile" grep -qx 'transient = "$character"' $T/x.toml
+st() { STARSHIP_CONFIG=$T/x.toml XDG_CONFIG_HOME=$T/xdg STARSHIP_PROMPT_TRANSIENT= set-transient "$@"; }
+no "unknown transient mode rejected"   st sometimes
+ok "set-transient same-dir"            st same-dir
+ok "state file written"                grep -qx same-dir $T/xdg/starship-prompt/transient
+ok "mode loaded"                       test "$_prompt_transient" = same-dir
+ok "env overrides state file"          eval 'STARSHIP_CONFIG=$T/x.toml XDG_CONFIG_HOME=$T/xdg STARSHIP_PROMPT_TRANSIENT=always _prompt_transient_load; test "$_prompt_transient" = always'
+ok "bad env value falls back to off"   eval 'STARSHIP_CONFIG=$T/x.toml XDG_CONFIG_HOME=$T/nope STARSHIP_PROMPT_TRANSIENT=bogus _prompt_transient_load; test "$_prompt_transient" = off'
+printf 'palette = "nord"\n' > $T/old.toml
+ok "old config without profile → off"  eval 'STARSHIP_CONFIG=$T/old.toml XDG_CONFIG_HOME=$T/xdg _prompt_transient_load; test "$_prompt_transient" = off'
+no "set-transient warns on old config" eval 'STARSHIP_CONFIG=$T/old.toml XDG_CONFIG_HOME=$T/xdg STARSHIP_PROMPT_TRANSIENT= set-transient always'
+
 # --- full matrix through starship
 if (( $+commands[starship] )); then
   for l in slanted framed pills arrows lean; do
