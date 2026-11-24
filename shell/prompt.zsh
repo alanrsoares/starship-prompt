@@ -16,6 +16,7 @@ prompt_starship_export_status() {
   export STARSHIP_PROMPT_PIPE_STATUS="${STARSHIP_PIPE_STATUS[*]}"
   eval "$("$STARSHIP_PROMPT_HOME/bin/ribbon" env 2>/dev/null)"
 }
+typeset -ga precmd_functions
 precmd_functions=(${precmd_functions:#prompt_starship_export_status})
 precmd_functions+=(prompt_starship_export_status)
 

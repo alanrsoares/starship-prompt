@@ -37,6 +37,9 @@ HOME_OVERRIDE=$T/h ok "azure active via ~/.azure" has $T/e /dev/null RIBBON_STAR
 HOME_OVERRIDE=$T/e ok "azure inactive w/o profile" ! has $T/e /dev/null RIBBON_START_azure
 
 
+# --- prompt.zsh sourcing under nounset (set -u)
+ok "prompt.zsh sources under set -u"   zsh -u -c "source $ROOT/shell/prompt.zsh"
+
 # --- assemble validation
 no "unknown theme rejected"            prompt_assemble framed nosuchtheme $T/x.toml
 no "unknown layout rejected"           prompt_assemble _shared catppuccin_mocha $T/x.toml
