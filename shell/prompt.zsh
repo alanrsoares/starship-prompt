@@ -20,6 +20,23 @@ typeset -ga precmd_functions
 precmd_functions=(${precmd_functions:#prompt_starship_export_status})
 precmd_functions+=(prompt_starship_export_status)
 
+# --- Width awareness ----------------------------------------------------------
+# Hide the right ribbon when the terminal is narrower than
+# $STARSHIP_PROMPT_MIN_COLS (default 100); restore it when wide again.
+# Re-evaluated every prompt and on window resize.
+typeset -g _prompt_rprompt_saved=""
+_prompt_fit_width() {
+  local min="${STARSHIP_PROMPT_MIN_COLS:-100}"
+  [[ "$min" == <-> ]] || min=100
+  [[ -z "$_prompt_rprompt_saved" && -n "$RPROMPT" ]] && _prompt_rprompt_saved="$RPROMPT"
+  if (( COLUMNS < min )); then RPROMPT=""; else RPROMPT="$_prompt_rprompt_saved"; fi
+}
+precmd_functions=(${precmd_functions:#_prompt_fit_width} _prompt_fit_width)
+TRAPWINCH() {
+  _prompt_fit_width
+  zle && zle reset-prompt
+}
+
 # --- Transient prompt (idea from powerlevel10k) -------------------------------
 # After Enter, redraw the finished prompt as only the `character` module.
 #   off       never

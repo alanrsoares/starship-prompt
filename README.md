@@ -29,6 +29,8 @@ Optional wizard toggles (`os`, `time`, `azure`, `package`; only those the layout
 
 The right ribbon's caps are `env_var` modules driven by `RIBBON_*` flags that `bin/ribbon env` exports once per prompt (from the precmd hook in `shell/prompt.zsh` or prompt hook in `shell/prompt.ps1`), so they cost no extra processes.
 
+The right ribbon hides when the terminal is narrower than `STARSHIP_PROMPT_MIN_COLS` columns (default 100) and returns when it is wide again (zsh only; checked each prompt and on resize).
+
 ## Setup
 
 ### macOS & Linux (Zsh)
