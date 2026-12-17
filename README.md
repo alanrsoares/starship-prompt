@@ -1,6 +1,6 @@
 # starship-prompt
 
-Git-tracked Starship layouts, palettes, and shell helpers for this machine.
+Starship layouts, palettes, Nerd Fonts, and shell helpers for zsh, bash, and PowerShell, with a setup wizard.
 
 ## Layout
 
@@ -32,6 +32,12 @@ The right ribbon's caps are `env_var` modules driven by `RIBBON_*` flags that `b
 The right ribbon hides when the terminal is narrower than `STARSHIP_PROMPT_MIN_COLS` columns (default 100) and returns when it is wide again (zsh only; checked each prompt and on resize).
 
 ## Setup
+
+Install [Starship](https://starship.rs) and [fzf](https://github.com/junegunn/fzf), then clone this repo. The examples use `~/dev/starship-prompt`; any path works if you change the `source` line to match.
+
+```sh
+git clone https://github.com/alanrsoares/starship-prompt.git ~/dev/starship-prompt
+```
 
 ### macOS & Linux (Zsh)
 
