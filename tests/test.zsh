@@ -51,6 +51,12 @@ ok "no tmp files left"                 test -z "$(ls $T | grep '\.tmp\.')"
 # --- bash assemble: portable palette edit (BSD sed has no bare -i)
 ok "bash assemble sets palette"        bash -c "source $ROOT/shell/prompt.bash && prompt_assemble lean nord $T/b.toml && grep -qx 'palette = \"nord\"' $T/b.toml"
 ok "bash assemble has transient profile" grep -qx 'transient = "$character"' $T/b.toml
+bsh() { bash -c "source $ROOT/shell/prompt.bash && STARSHIP_CONFIG=$T/b.toml $*"; }
+no "bash unknown theme rejected"       bsh prompt_assemble lean nosuchtheme $T/bx.toml
+no "bash _* layout rejected"           bsh prompt_assemble _shared nord $T/bx.toml
+no "bash set-prompt fails on bad layout" bsh set-prompt nosuchlayout
+no "bash set-theme rejects unknown"    bsh set-theme nosuchtheme
+ok "bash set-theme keeps palette"      grep -qx 'palette = "nord"' $T/b.toml
 
 # --- set-font: catalog, install, Ghostty config edit
 sf() { STARSHIP_FONT_DIR=$T/fonts STARSHIP_GHOSTTY_CONFIG=$T/ghostty/config "$ROOT/bin/set-font" "$@"; }
