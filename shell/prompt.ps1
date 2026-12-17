@@ -134,15 +134,20 @@ function prompt_assemble {
     # Set palette
     $assembled = [regex]::Replace($assembled, 'palette\s*=\s*"[^"]+"', "palette = `"$Theme`"")
 
-    # Disable modules
-    if ($DisabledModules) {
-        foreach ($mod in $DisabledModules) {
-            if ([string]::IsNullOrWhiteSpace($mod)) { continue }
-            $pattern = "(?m)^\[" + [regex]::Escape($mod) + "\]\s*$"
-            if ($assembled -match $pattern) {
-                $assembled = [regex]::Replace($assembled, $pattern, "[$mod]`ndisabled = true")
+    # Disable modules: replace the section's own `disabled = ...` line (a second
+    # key is a TOML parse error that drops the whole config).
+    foreach ($mod in $DisabledModules) {
+        if ([string]::IsNullOrWhiteSpace($mod)) { continue }
+        $inSec = $false
+        $assembled = @(foreach ($line in ($assembled -split "`n")) {
+            if ($line -match '^\[') {
+                $inSec = $line.Trim() -eq "[$mod]"
+                $line
+                if ($inSec) { 'disabled = true' }
+            } elseif (-not ($inSec -and $line -match '^disabled\s*=')) {
+                $line
             }
-        }
+        }) -join "`n"
     }
 
     $parentDir = Split-Path -Parent $OutFile
@@ -461,13 +466,9 @@ function configure-prompt {
     )
 
     $pickedMods = $options | fzf --prompt="3/4 Modules (Tab to toggle, Enter to confirm) > " `
-        --delimiter="`t" --with-nth=1,2 --multi
-
-    $keep = if ($pickedMods) {
-        $pickedMods | ForEach-Object { ($_ -split "`t")[0].Trim() }
-    } else {
-        @()
-    }
+        --delimiter="`t" --with-nth=1,2 --multi --bind 'start:select-all'
+    if (-not $pickedMods) { Write-Host "Cancelled."; return }
+    $keep = $pickedMods | ForEach-Object { ($_ -split "`t")[0].Trim() }
 
     $disabled = @()
     foreach ($opt in $options) {
@@ -498,7 +499,7 @@ function configure-prompt {
         Copy-Item $config "$config.bak" -Force
     }
 
-    prompt_assemble -Layout $layout -Theme $theme -OutFile $config -DisabledModules $disabled
+    if (-not (prompt_assemble -Layout $layout -Theme $theme -OutFile $config -DisabledModules $disabled)) { return }
     Write-Host "[ok] Applied: $layout | $theme" -ForegroundColor Cyan
     Set-StarshipTransient -Mode $transient
 }
