@@ -2,7 +2,7 @@
 # Sourced from ~/.zshrc after `starship init zsh`.
 
 typeset -g STARSHIP_PROMPT_HOME="${${(%):-%x}:A:h:h}"
-[[ -d "$STARSHIP_PROMPT_HOME/presets" ]] || STARSHIP_PROMPT_HOME="${HOME}/dev/starship-prompt"
+[[ -d "$STARSHIP_PROMPT_HOME/presets" ]] || print -u2 "starship-prompt: no presets/ under $STARSHIP_PROMPT_HOME"
 export STARSHIP_PROMPT_HOME
 # Presets call bare `ribbon` (shared with bash/PowerShell).
 [[ ":$PATH:" != *":$STARSHIP_PROMPT_HOME/bin:"* ]] && export PATH="$STARSHIP_PROMPT_HOME/bin:$PATH"
