@@ -58,6 +58,10 @@ no "bash set-prompt fails on bad layout" bsh set-prompt nosuchlayout
 no "bash set-theme rejects unknown"    bsh set-theme nosuchtheme
 ok "bash set-theme keeps palette"      grep -qx 'palette = "nord"' $T/b.toml
 
+# --- TRAPWINCH: chain to a user handler, no self-chain when re-sourced
+ok "user TRAPWINCH chained"            zsh -c "TRAPWINCH() { print -n u; }; source $ROOT/shell/prompt.zsh; source $ROOT/shell/prompt.zsh; [[ \$(TRAPWINCH) == u ]]"
+no "re-source does not self-chain"     zsh -c "source $ROOT/shell/prompt.zsh; source $ROOT/shell/prompt.zsh; (( \$+functions[_prompt_user_winch] ))"
+
 # --- set-font: catalog, install, Ghostty config edit
 sf() { STARSHIP_FONT_DIR=$T/fonts STARSHIP_GHOSTTY_CONFIG=$T/ghostty/config "$ROOT/bin/set-font" "$@"; }
 for id in ${(f)"$(cut -f1 $ROOT/fonts/fonts.tsv)"}; do

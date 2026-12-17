@@ -32,7 +32,11 @@ _prompt_fit_width() {
   if (( COLUMNS < min )); then RPROMPT=""; else RPROMPT="$_prompt_rprompt_saved"; fi
 }
 precmd_functions=(${precmd_functions:#_prompt_fit_width} _prompt_fit_width)
+# Chain to a TRAPWINCH defined before this file; skip our own when re-sourced.
+[[ -n "${functions[TRAPWINCH]-}" && "${functions[TRAPWINCH]}" != *_prompt_fit_width* ]] \
+  && functions -c TRAPWINCH _prompt_user_winch
 TRAPWINCH() {
+  (( $+functions[_prompt_user_winch] )) && _prompt_user_winch "$@"
   _prompt_fit_width
   zle && zle reset-prompt
 }
@@ -519,7 +523,7 @@ configure-prompt() {
   [[ "$confirm" == "yes" ]] || { echo "Cancelled."; return 0; }
 
   _prompt_backup "$config"
-  prompt_assemble "$layout" "$theme" "$config" "${disabled[@]}"
+  prompt_assemble "$layout" "$theme" "$config" "${disabled[@]}" || return 1
   _prompt_ok "✨ Applied:" "$layout" "$theme"
   (( ${#disabled[@]} )) && echo "   Off: ${disabled[*]}"
   set-transient "$transient" >/dev/null && echo "   Transient prompt: $transient"
