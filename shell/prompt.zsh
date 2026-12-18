@@ -484,6 +484,12 @@ configure-prompt() {
   local -a keep disabled
 
   _prompt_require_fzf || return 1
+  # The module picker binds the `start` event, added in fzf 0.35.0.
+  autoload -Uz is-at-least
+  is-at-least 0.35 "${$(fzf --version)%% *}" || {
+    _prompt_err "configure-prompt needs fzf 0.35 or newer; upgrade fzf"
+    return 1
+  }
   echo "🪄 Starship prompt wizard"
   echo ""
 

@@ -444,6 +444,12 @@ function configure-prompt {
         Write-Error "fzf is required for interactive selection"
         return
     }
+    # The module picker binds the `start` event, added in fzf 0.35.0.
+    $fzfVersion = [version](((fzf --version) -split ' ')[0])
+    if ($fzfVersion -lt [version]'0.35') {
+        Write-Error "configure-prompt needs fzf 0.35 or newer (found $fzfVersion); upgrade fzf"
+        return
+    }
 
     $config = _prompt_config_path
     Write-Host "Starship prompt wizard`n"
