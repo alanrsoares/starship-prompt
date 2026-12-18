@@ -56,10 +56,15 @@ no "bash unknown theme rejected"       bsh prompt_assemble lean nosuchtheme $T/b
 no "bash _* layout rejected"           bsh prompt_assemble _shared nord $T/bx.toml
 no "bash set-prompt fails on bad layout" bsh set-prompt nosuchlayout
 no "bash set-theme rejects unknown"    bsh set-theme nosuchtheme
+mkdir -p $T/badhome/bin; ln -s $ROOT/presets $T/badhome/presets; printf '#!/bin/sh\nexit 1\n' > $T/badhome/bin/ribbon; chmod +x $T/badhome/bin/ribbon
+no "bash fails when ribbon fails"     bash -c "source $ROOT/shell/prompt.bash && STARSHIP_PROMPT_HOME=$T/badhome prompt_assemble slanted nord $T/bad.toml"
+no "zsh fails when ribbon fails"      eval 'STARSHIP_PROMPT_HOME=$T/badhome prompt_assemble slanted nord $T/bad.toml'
+ok "no config or tmp on ribbon failure" test -z "$(ls $T | grep '^bad\.toml')"
 ok "bash set-theme keeps palette"      grep -qx 'palette = "nord"' $T/b.toml
 
 # --- TRAPWINCH: chain to a user handler, no self-chain when re-sourced
 ok "user TRAPWINCH chained"            zsh -c "TRAPWINCH() { print -n u; }; source $ROOT/shell/prompt.zsh; source $ROOT/shell/prompt.zsh; [[ \$(TRAPWINCH) == u ]]"
+ok "re-source keeps a later wrapper"   zsh -c "source $ROOT/shell/prompt.zsh; functions -c TRAPWINCH w0; TRAPWINCH() { print -n w; w0; }; source $ROOT/shell/prompt.zsh; [[ \$(TRAPWINCH) == w ]]"
 no "re-source does not self-chain"     zsh -c "source $ROOT/shell/prompt.zsh; source $ROOT/shell/prompt.zsh; (( \$+functions[_prompt_user_winch] ))"
 
 # --- set-font: catalog, install, Ghostty config edit

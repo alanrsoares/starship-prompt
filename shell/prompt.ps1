@@ -466,7 +466,7 @@ function configure-prompt {
     )
 
     $pickedMods = $options | fzf --prompt="3/4 Modules (Tab to toggle, Enter to confirm) > " `
-        --delimiter="`t" --with-nth=1,2 --multi --bind 'start:select-all'
+        --delimiter="`t" --with-nth=1,2 --multi --sync --bind 'start:select-all'
     if (-not $pickedMods) { Write-Host "Cancelled."; return }
     $keep = $pickedMods | ForEach-Object { ($_ -split "`t")[0].Trim() }
 

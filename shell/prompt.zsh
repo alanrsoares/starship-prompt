@@ -32,14 +32,17 @@ _prompt_fit_width() {
   if (( COLUMNS < min )); then RPROMPT=""; else RPROMPT="$_prompt_rprompt_saved"; fi
 }
 precmd_functions=(${precmd_functions:#_prompt_fit_width} _prompt_fit_width)
-# Chain to a TRAPWINCH defined before this file; skip our own when re-sourced.
-[[ -n "${functions[TRAPWINCH]-}" && "${functions[TRAPWINCH]}" != *_prompt_fit_width* ]] \
-  && functions -c TRAPWINCH _prompt_user_winch
-TRAPWINCH() {
-  (( $+functions[_prompt_user_winch] )) && _prompt_user_winch "$@"
-  _prompt_fit_width
-  zle && zle reset-prompt
-}
+# Install once per shell, chaining to a TRAPWINCH defined before this file.
+# Re-sourcing must not touch it: another plugin may have wrapped ours since.
+if (( ! ${+_prompt_winch_installed} )); then
+  typeset -g _prompt_winch_installed=1
+  [[ -n "${functions[TRAPWINCH]-}" ]] && functions -c TRAPWINCH _prompt_user_winch
+  TRAPWINCH() {
+    (( $+functions[_prompt_user_winch] )) && _prompt_user_winch "$@"
+    _prompt_fit_width
+    zle && zle reset-prompt
+  }
+fi
 
 # --- Transient prompt (idea from powerlevel10k) -------------------------------
 # After Enter, redraw the finished prompt as only the `character` module.
@@ -258,8 +261,11 @@ prompt_assemble() {
   case "$layout" in
     slanted|framed)
       local rail gen_toml
-      rail=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_rail)
-      gen_toml=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_toml)
+      if ! rail=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_rail) \
+        || ! gen_toml=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_toml); then
+        _prompt_err "ribbon generator failed"
+        return 1
+      fi
       assembled="${assembled//__RIGHT_RIBBON__/$rail}"
       assembled+=$'\n\n'"$gen_toml"
       ;;
@@ -496,7 +502,7 @@ configure-prompt() {
     --prompt="3/4 Modules (Tab to toggle, Enter to confirm) ❯ " \
     --delimiter=$'\t' --with-nth=1,2 \
     --multi --height=40% --reverse \
-    --bind 'start:select-all') && fzf_status=0 || fzf_status=$?
+    --sync --bind 'start:select-all') && fzf_status=0 || fzf_status=$?
   if (( fzf_status != 0 )); then
     echo "Cancelled."
     return 0

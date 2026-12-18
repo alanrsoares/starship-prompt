@@ -97,8 +97,12 @@ prompt_assemble() {
 
   if [ "$layout" = "slanted" ] || [ "$layout" = "framed" ]; then
     local rail gen_toml
-    rail=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_rail)
-    gen_toml=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_toml)
+    if ! rail=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_rail) \
+      || ! gen_toml=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_toml); then
+      echo "ribbon generator failed" >&2
+      rm -f "$tmp"
+      return 1
+    fi
     # Pure-bash substitution: the rail is multi-line and ends each line with a
     # literal `\`. sed/awk would eat those backslashes (and break the ribbon).
     local assembled
