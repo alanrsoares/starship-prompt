@@ -68,7 +68,7 @@ Invoke-Expression (&starship init powershell)
 . "$env:STARSHIP_PROMPT_HOME/shell/prompt.ps1"
 ```
 
-Requires [fzf](https://github.com/junegunn/fzf) for interactive pickers and `configure-prompt`.
+Requires [fzf](https://github.com/junegunn/fzf) for interactive pickers and `configure-prompt` (fzf 0.35 or newer).
 
 ## Usage
 

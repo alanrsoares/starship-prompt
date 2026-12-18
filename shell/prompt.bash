@@ -64,12 +64,19 @@ prompt_assemble() {
   preset_dir="$(_prompt_presets)"
   layout_file="$preset_dir/${layout}.toml"
 
-  if [ -z "$layout" ] || [ ! -f "$layout_file" ]; then
-    echo "Unknown layout: $layout" >&2
+  case "$layout" in
+    "" | _* | */*) layout_file="" ;;
+  esac
+  if [ -z "$layout_file" ] || [ ! -f "$layout_file" ]; then
+    echo "Unknown layout: ${layout:-<empty>}" >&2
     return 1
   fi
   if [ -z "$theme" ]; then
     echo "Theme is required" >&2
+    return 1
+  fi
+  if ! grep -Fxq "[palettes.$theme]" "$preset_dir/_palettes.toml"; then
+    echo "Unknown theme: $theme" >&2
     return 1
   fi
 
@@ -90,8 +97,12 @@ prompt_assemble() {
 
   if [ "$layout" = "slanted" ] || [ "$layout" = "framed" ]; then
     local rail gen_toml
-    rail=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_rail)
-    gen_toml=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_toml)
+    if ! rail=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_rail) \
+      || ! gen_toml=$("$STARSHIP_PROMPT_HOME/bin/ribbon" gen_toml); then
+      echo "ribbon generator failed" >&2
+      rm -f "$tmp"
+      return 1
+    fi
     # Pure-bash substitution: the rail is multi-line and ends each line with a
     # literal `\`. sed/awk would eat those backslashes (and break the ribbon).
     local assembled
@@ -105,7 +116,7 @@ prompt_assemble() {
   for mod in "$@"; do
     if [ -n "$mod" ]; then
       awk -v m="$mod" '
-        $0 ~ "^\\[" m "\\]" { print; print "disabled = true"; in_sec = 1; next }
+        $0 ~ "^\\[" m "\\]$" { print; print "disabled = true"; in_sec = 1; next }
         /^\[/ { in_sec = 0; print; next }
         in_sec && /^disabled[ \t]*=/ { next }
         { print }
@@ -140,7 +151,7 @@ set-prompt() {
   fi
 
   [ -f "$config" ] && cp "$config" "$config.bak"
-  prompt_assemble "$layout" "$theme" "$config"
+  prompt_assemble "$layout" "$theme" "$config" || return 1
   printf '✨ Starship layout: %s | %s\n' "$layout" "$theme"
 }
 
@@ -157,7 +168,15 @@ set-theme() {
     fi
   fi
 
-  [ -f "$config" ] && cp "$config" "$config.bak"
+  if [ ! -f "$config" ]; then
+    echo "Starship config not found at $config. Run set-prompt first." >&2
+    return 1
+  fi
+  if ! grep -Fxq "[palettes.$theme]" "$config"; then
+    echo "Unknown theme: $theme" >&2
+    return 1
+  fi
+  cp "$config" "$config.bak"
   _prompt_set_palette "$config" "$theme" || return 1
   printf '🎨 Starship color theme switched to: %s\n' "$theme"
 }
